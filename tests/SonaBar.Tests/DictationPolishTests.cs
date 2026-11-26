@@ -6,6 +6,13 @@ namespace SonaBar.Tests;
 
 public sealed class DictationPolishTests
 {
+    [Theory]
+    [InlineData("Wir treffen uns, um, zehn Uhr.","Wir treffen uns, um, zehn Uhr.")]
+    [InlineData("Wir sprechen, um, das Problem zu lösen.","Wir sprechen, um, das Problem zu lösen.")]
+    [InlineData("Wir ähm treffen uns, um, zehn Uhr.","Wir treffen uns, um, zehn Uhr.")]
+    public void FillerRemovalPreservesAmbiguousUm(string input,string expected)=>
+        Assert.Equal(expected,SpeechCleanup.RemoveUnambiguousFillers(input));
+
     [Fact]
     public void ProductionParakeetPreservesItsDecodedFormattingByDefault()
     {

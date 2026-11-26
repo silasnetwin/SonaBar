@@ -63,7 +63,8 @@ public static class SpeechCleanup
         if (Regex.IsMatch(text, @"\b(?:Wort|word|phrase|Ausdruck|Beispiel|filler)\b", RegexOptions.IgnoreCase)) return text;
         if (text.IndexOfAny(['"', '„', '“', '`', '=', '{', '}', '/']) >= 0) return text;
         text = Regex.Replace(text, @"^(?:ähm?|uhm?|erm)\s*[,;]\s*", "", RegexOptions.IgnoreCase);
-        text = Regex.Replace(text, @",\s*(?:ähm?|uhm?|um|erm)\s*,\s*", ", ", RegexOptions.IgnoreCase);
+        // "um" is also a German preposition. Commas or speech pauses do not make it a safe filler.
+        text = Regex.Replace(text, @",\s*(?:ähm?|uhm?|erm)\s*,\s*", ", ", RegexOptions.IgnoreCase);
         text = Regex.Replace(text, @"(?<![\p{L}\p{N}_])(?:ähm?|uhm?|erm)(?![\p{L}\p{N}_])", "", RegexOptions.IgnoreCase);
         return TextProcessing.Clean(text).TrimStart(',', ';', ' ');
     }

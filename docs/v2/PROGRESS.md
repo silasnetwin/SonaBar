@@ -174,3 +174,15 @@ Package SHA-256
 - Installer: 1D8B370367934999F263879386E060B1D2D849276601AE1D6F657C111A791D2E
 
 Remaining active update: paired natural German/mixed-language speech, missing-word diagnosis, verified full grammar/correction profiles, long-recording resource profiling and Quiet Mode, accurate Time Saved, curated dictionary packs and physical insertion/cancellation regression. Do not mark the complete update finished or begin the queued ecosystem expansion yet.
+
+## Limited-usage checkpoint — 26 November 2026
+
+Inspected the local branch and clean worktree. The actual latest implementation was b1ed915, following e799a39 and 0e9f081. Its previously recorded full suite passed 284/284. Silent successful-delivery notifications and preserved Parakeet decoder formatting were already implemented, so neither was restarted or duplicated. Browser insertion, model selection and existing user data were left untouched.
+
+Created ROADMAP.md to consolidate all remaining requirements from the Intelligence update and queued ecosystem expansion. Each feature is marked completed, partial or pending with its evidence and remaining gates. This limited-usage instruction supersedes further milestone execution for now. The ecosystem expansion and MCP remain pending, with their requested ordering preserved.
+
+Reproduced a small German cleanup defect with three new tests. The optional filler remover treated comma-delimited um as an English hesitation and could erase the German preposition. All three tests failed before the fix. Removed ambiguous um from that deletion rule, preserving clear hesitation removal such as ähm. Deliberate tradeoff: without reliable language/context, ambiguous English um may remain rather than deleting meaningful German text. No general spelling/grammar improvement or missing-word recovery is claimed.
+
+Focused verification: dotnet test tests/SonaBar.Tests -c Release --filter 'FullyQualifiedName~DictationPolishTests|FullyQualifiedName~TextPipelineTests'. Passed 95/95 with no skipped tests. Reports: artifacts/v2/limited-um-before.trx and artifacts/v2/limited-cleanup.trx. Existing assertions were not weakened. The full suite was not rerun in this limited pass; 284/284 is the prior checkpoint result, not a new full-suite claim.
+
+Scope: one production regex change, three regression cases and roadmap/progress documentation. No new model downloads, extensive benchmarks, subagents, UI changes, architecture changes, MCP, packaging, personal-data writes or remote operations. The running application and existing packages remain the previous b1ed915 build. This small cleanup fix is verified source code for a later build. Stop here at a local checkpoint.
