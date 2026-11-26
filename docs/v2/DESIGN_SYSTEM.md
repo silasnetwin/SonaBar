@@ -1,0 +1,14 @@
+# SonaBar 2.0 design direction
+
+Foundation specification only. Implementation and visual acceptance remain in later phases.
+
+BAWA and Microsoft native Windows guidance govern control semantics, keyboard access, focus visibility, DPI and title-bar behavior. Astryx supplies applicable principles for semantic tokens, consistent type hierarchy and repeated spacing. Its web components are outside the native presentation implementation.
+
+Light semantic surfaces start at window #F1F0EB, content #FAFAF8, secondary surface #F1F0EB, primary text #202020, secondary text #666666, border #E5E3DB and accent #287B76. Validate contrast on actual controls. Use semantic resource names across controls, theme resources in WinUI, and native accessible names. Dark theme requires warm graphite surfaces and muted teal, with independent contrast testing. Use Segoe UI Variable or Segoe UI, a consistent type ramp, and a four-pixel spacing grid.
+
+The supplied screenshot depicts only the three pill states. A Home or Insights concept was absent from the supplied files. Preserve the original logo and use a slim collapsible navigation rail with native keyboard navigation.
+
+## Exact waveform references
+
+All supplied SVGs use viewBox 0 0 48 22. Ten rectangles have width 2, radius 1 and x positions 2 + 4.5i. Idle heights are all 2 at y=10, white. Listening heights are 4,7,10,14,18,11,16,8,5,3 centered at y=11, white. Processing heights are 4,7,10,4,7,10,4,7,10,4 centered at y=11 in #A0A0A0. Capsule target is approximately 76 by 29 logical pixels. Later animation must use microphone levels and stop rendering when inactive.
+

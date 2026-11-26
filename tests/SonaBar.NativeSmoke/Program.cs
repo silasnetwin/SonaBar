@@ -6,6 +6,12 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if (args.Length > 0 && args[0] == "--benchmark")
+{
+    await SpeechBenchmark.RunAsync(args[1..]);
+    return;
+}
+
 if(args.Length<2)throw new ArgumentException("Arguments: input.wav report.json");
 var elapsed=System.Diagnostics.Stopwatch.StartNew();
 if(args.Contains("--cpu"))LocalEnhancementEngine.ConfigureBackend(ProcessingDevice.Cpu);
