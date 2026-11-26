@@ -131,7 +131,7 @@ public partial class App : Application
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics"})
+                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);await Task.Delay(200);window.UpdateLayout();
                     WindowCapture.Save(window,Path.Combine(shots,theme+"-"+destination+".png"));
@@ -187,7 +187,7 @@ public partial class App : Application
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics"})
+                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
@@ -233,7 +233,7 @@ public partial class App : Application
                 await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"microphone-check.json"),System.Text.Json.JsonSerializer.Serialize(new{samples,peak,capturingAfterStop=audio.IsCapturing}));
             }
             overlay.Dismiss();
-            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"pill-focus.json"),System.Text.Json.JsonSerializer.Serialize(new{retained=focusBeforePill==WindowCapture.GetForegroundWindow()}));
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"pill-focus.json"),System.Text.Json.JsonSerializer.Serialize(new{retained=focusBeforePill==WindowCapture.GetForegroundWindow(),before=focusBeforePill.ToInt64(),after=WindowCapture.GetForegroundWindow().ToInt64(),overlay=new System.Windows.Interop.WindowInteropHelper(overlay).Handle.ToInt64()}));
             using(var sampledProcess=Process.GetCurrentProcess())
             {
                 var initialCpu=sampledProcess.TotalProcessorTime;
@@ -371,7 +371,8 @@ public static class Theme
         foreach (Window window in Application.Current.Windows)
         {
             var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            WindowIntegration.ApplyTitleBar(handle, palette.IsDark, Palette.ToWindowColour(palette.AppBackground));
+            if(window is RecordingOverlay)WindowIntegration.RemoveOverlayFrame(handle);
+            else WindowIntegration.ApplyTitleBar(handle, palette.IsDark, Palette.ToWindowColour(palette.AppBackground));
         }
     }
 }

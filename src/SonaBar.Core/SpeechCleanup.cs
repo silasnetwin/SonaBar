@@ -19,8 +19,21 @@ public static class SpeechCleanup
 
     public static string RemoveUnambiguousFillers(string text)
     {
-        if (text.IndexOfAny(['"', '„', '“', '`']) >= 0) return text;
+        if (Regex.IsMatch(text, @"\b(?:Wort|word|phrase|Ausdruck|Beispiel|filler)\b", RegexOptions.IgnoreCase)) return text;
+        if (text.IndexOfAny(['"', '„', '“', '`', '=', '{', '}', '/']) >= 0) return text;
         text = Regex.Replace(text, @"^(?:ähm?|uhm?|erm)\s*[,;]\s*", "", RegexOptions.IgnoreCase);
-        return Regex.Replace(text, @",\s*(?:ähm?|uhm?|erm)\s*,\s*", ", ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @",\s*(?:ähm?|uhm?|um|erm)\s*,\s*", ", ", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"(?<![\p{L}\p{N}_])(?:ähm?|uhm?|erm)(?![\p{L}\p{N}_])", "", RegexOptions.IgnoreCase);
+        return TextProcessing.Clean(text).TrimStart(',', ';', ' ');
+    }
+
+    public static string AddSentencePunctuation(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.IndexOfAny(['\n', '\r', '`', '{', '}', '[', ']', ';', '=', '\\', '/', '@', '"', '„', '“']) >= 0) return text;
+        if (Regex.Matches(text, @"[\p{L}]+").Count < 3) return text;
+        var first = Regex.Match(text, @"^[\p{L}]+");
+        if (first.Success && !first.Value.Skip(1).Any(char.IsUpper)) text = char.ToUpperInvariant(text[0]) + text[1..];
+        if (char.IsLetterOrDigit(text[^1])) text += ".";
+        return text;
     }
 }

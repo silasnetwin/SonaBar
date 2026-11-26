@@ -31,7 +31,7 @@ public sealed class ClipboardService
         if (source is null) return copy;
         foreach (var format in source.GetFormats(false))
         {
-            var value = nativeRichText && format==DataFormats.FileDrop ? ClipboardPublisher.ReadFiles() : nativeRichText && format==DataFormats.Bitmap ? ClipboardPublisher.ReadBitmap() : nativeRichText && (format==DataFormats.Html||format==DataFormats.Rtf) ? new MemoryStream(ClipboardPublisher.ReadRichBytes(format)) : source.GetData(format, false);
+            var value = nativeRichText && format==DataFormats.UnicodeText ? ClipboardPublisher.ReadUnicodeText() : nativeRichText && format==DataFormats.FileDrop ? ClipboardPublisher.ReadFiles() : nativeRichText && format==DataFormats.Bitmap ? ClipboardPublisher.ReadBitmap() : nativeRichText && (format==DataFormats.Html||format==DataFormats.Rtf) ? new MemoryStream(ClipboardPublisher.ReadRichBytes(format)) : source.GetData(format, false);
             if (value is null) continue;
             object clone = value switch
             {
@@ -49,7 +49,7 @@ public sealed class ClipboardService
         return copy;
     }
     public void Restore(DataObject data) => SetDataObject(data);
-    public string Text() => Clipboard.ContainsText() ? Clipboard.GetText() : "";
+    public string Text() => ClipboardPublisher.ReadUnicodeText();
     public uint SetText(string text)
     {
         SetDataObject(new DataObject(DataFormats.UnicodeText,text));

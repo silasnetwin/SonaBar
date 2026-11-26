@@ -62,14 +62,16 @@ internal static class ClipboardPublisher
         finally{CloseClipboard();}
     }
     internal static string ReadRichText(string format) => Encoding.UTF8.GetString(ReadRichBytes(format)).TrimEnd('\0');
-    internal static byte[] ReadRichBytes(string format)
+    internal static string ReadUnicodeText() => Encoding.Unicode.GetString(ReadBytes(13)).TrimEnd('\0');
+    internal static byte[] ReadRichBytes(string format) => ReadBytes(RegisterClipboardFormat(format));
+    private static byte[] ReadBytes(uint format)
     {
         var opened=false;
         for(var attempt=0;attempt<10&&!opened;attempt++){opened=OpenClipboard(owner);if(!opened)Thread.Sleep(10);}
         if(!opened)throw new ExternalException("Clipboard is busy.");
         try
         {
-            var handle=GetClipboardData(RegisterClipboardFormat(format));
+            var handle=GetClipboardData(format);
             if(handle==0)return [];
             var pointer=GlobalLock(handle);if(pointer==0)throw new ExternalException("Clipboard data unavailable.");
             try{var bytes=new byte[checked((int)GlobalSize(handle))];Marshal.Copy(pointer,bytes,0,bytes.Length);return bytes;}

@@ -20,3 +20,9 @@ The initial native WPF desktop uses a 64-pixel rail, 36-pixel content margins, r
 ## Supplied target correction
 
 Use a 48-pixel rail, 32-pixel borderless icon targets with 8-pixel gaps, rounded content surface, 20-pixel content insets, 12-pixel card radii and 16-pixel card padding. Metrics use 24-pixel values and 13-pixel labels. Chart tracks are 5 pixels high with restrained teal fill. Footer uses 12-pixel status/model text. Light Card is #F0EFE9, separate from Content #FAFAF8. Selected rail backgrounds and underlined page selectors replace individual navigation button outlines. Full native-window capture and visual review are part of acceptance.
+
+## Daily-driver polish tokens
+
+Compact overlay has a black window background, zero WPF outline and DWM border suppression. Region-based capsule clipping owns the outer shape. Reveal uses opacity only, avoiding translated light edges. Waveforms retain a 30 Hz cap and blend listening-to-processing geometry over 180 ms.
+
+Legacy utility/settings cards now use Card surfaces, zero outline and 20/16-pixel padding. Contextual Save settings appears in relevant page headers. The global footer remains a small engine/model status.

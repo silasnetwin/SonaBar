@@ -22,7 +22,7 @@ public sealed class ClipboardTests
                 using var bitmap=new System.Drawing.Bitmap(2,2);bitmap.SetPixel(0,0,System.Drawing.Color.Green);data.SetImage(bitmap);
                 clipboard.Restore(data);var saved=clipboard.Capture();Assert.Equal(@"{\rtf1\ansi SonaBar}",((System.Windows.Forms.IDataObject)saved).GetData(DataFormats.Rtf,false));var sequence=clipboard.SetText("temporary transcription");clipboard.RestoreIfUnchanged(saved,sequence);
                 var restored=Clipboard.GetDataObject()!;
-                Assert.Equal("SonaBar clipboard integration test",Clipboard.GetText());Assert.Equal("<html><body><b>SonaBar</b></body></html>",ClipboardPublisher.ReadRichText(DataFormats.Html));Assert.Equal(@"{\rtf1\ansi SonaBar}",ClipboardPublisher.ReadRichText(DataFormats.Rtf));Assert.Equal(new[]{@"C:\SonaBar-clipboard-test.txt"}, ClipboardPublisher.ReadFiles());
+                Assert.Equal("SonaBar clipboard integration test",ClipboardPublisher.ReadUnicodeText());Assert.Equal("<html><body><b>SonaBar</b></body></html>",ClipboardPublisher.ReadRichText(DataFormats.Html));Assert.Equal(@"{\rtf1\ansi SonaBar}",ClipboardPublisher.ReadRichText(DataFormats.Rtf));Assert.Equal(new[]{@"C:\SonaBar-clipboard-test.txt"}, ClipboardPublisher.ReadFiles());
                 using var image=ClipboardPublisher.ReadBitmap();Assert.NotNull(image);Assert.Equal(2,image.Width);Assert.Equal(System.Drawing.Color.Green.ToArgb(),image.GetPixel(0,0).ToArgb());
             }
             catch(Exception error){failure=error;}
@@ -50,7 +50,7 @@ public sealed class ClipboardTests
                 writer.Restore(data);
                 var snapshot=reader.Capture();
                 var sequence=reader.SetText("dictation");reader.RestoreIfUnchanged(snapshot,sequence);
-                Assert.Equal("plain text",Clipboard.GetText());
+                Assert.Equal("plain text",ClipboardPublisher.ReadUnicodeText());
                 Assert.Equal(@"{\rtf1\ansi formatted text}",ClipboardPublisher.ReadRichText(DataFormats.Rtf));
                 Assert.Equal("<b>formatted text</b>",ClipboardPublisher.ReadRichText(DataFormats.Html));
             }

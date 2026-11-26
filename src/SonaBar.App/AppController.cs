@@ -444,7 +444,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                 var assumed=insertion.LastDeliveryAssumed;
                 overlay?.ShowNotice(assumed?"Paste sent — check the app/target":(processingNotice??"Done"),processingNotice is not null);
                 var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel);
-                _=Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
+                await Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }
             else CompleteTimings(false);
             Changed(nameof(CanUndo));
@@ -700,7 +700,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         processingNotice=null;
         var text=TextProcessing.Expand(original,Settings.Snippets,DateTime.Now,Clipboard.Text);
         if(text!=original)return OutputPipeline.Format(text,Settings.OutputCasing);
-        text=OutputPipeline.Prepare(text,Settings);
+        var literal=WritingContext.Detect(app,windowTitle) is WritingSurface.Code or WritingSurface.Terminal;
+        text=OutputPipeline.Prepare(text,Settings,!literal);
         var request=Settings.SpokenInstructions?SpokenInstructions.Parse(text):new SpokenRequest(text,SpokenAction.None);
         // The detected command is recorded without the words themselves, so a wrong match
         // can be traced without ever writing dictated content into a log.

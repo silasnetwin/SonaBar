@@ -18,6 +18,7 @@ public sealed partial class MainWindow : ThemedWindow
     private readonly ComboBox pageChoice = new();
     private Grid? navRow;
     private Grid? pageHeader;
+    private Button? pageSettingsSave;
     private Button? footerSave;
     private Button? footerAction;
     private Button? recordButton;
@@ -90,7 +91,12 @@ public sealed partial class MainWindow : ThemedWindow
         pageHeader = new Grid { HorizontalAlignment=HorizontalAlignment.Stretch };
         heading.FontSize=20;heading.Margin=new Thickness(0,0,0,12); heading.FontWeight=FontWeights.SemiBold;
         subtitle.Margin=new Thickness(0,0,0,10);
+        pageHeader.ColumnDefinitions.Add(new ColumnDefinition());
+        pageHeader.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         pageHeader.Children.Add(Ui.Stack(heading,subtitle));
+        pageSettingsSave=Ui.Button("Save settings",()=>{c.SaveSettings();c.Inform("Settings saved");});
+        pageSettingsSave.VerticalAlignment=VerticalAlignment.Top;
+        Grid.SetColumn(pageSettingsSave,1);pageHeader.Children.Add(pageSettingsSave);
         content.Children.Add(pageHeader);
         page.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         page.Focusable=false; page.IsTabStop=false;
@@ -318,6 +324,7 @@ public sealed partial class MainWindow : ThemedWindow
     public void Navigate(string name)
     {
         currentPage=name;
+        if(pageSettingsSave is not null)pageSettingsSave.Visibility=IsSettingsPage(name)?Visibility.Visible:Visibility.Collapsed;
         foreach(var (key,button) in railButtons)
         {button.SetResourceReference(Control.BackgroundProperty,key==name?"Border":"WindowBackground");}
         var label=PageLabelFor(name);

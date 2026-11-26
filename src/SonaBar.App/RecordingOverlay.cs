@@ -54,7 +54,7 @@ public sealed class RecordingOverlay : ThemedWindow
         pill.SetResourceReference(Border.BorderBrushProperty,"Border");
         Content=pill;
         UseCompact();
-        SourceInitialized+=(_,_)=>{var handle=new WindowInteropHelper(this).Handle;WindowIntegration.MakeNonActivating(handle);ApplyShape();};
+        SourceInitialized+=(_,_)=>{var handle=new WindowInteropHelper(this).Handle;WindowIntegration.MakeNonActivating(handle);WindowIntegration.RemoveOverlayFrame(handle);ApplyShape();};
         SizeChanged+=(_,_)=>ApplyShape();
         DpiChanged+=(_,_)=>ApplyShape();
         MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==pill||e.OriginalSource==caption||e.OriginalSource==detail){DragMove();var position=WindowIntegration.WindowPosition(new WindowInteropHelper(this).Handle);controller.Settings.OverlayPixelLeft=position.Left;controller.Settings.OverlayPixelTop=position.Top;controller.SettingsStore.Save(controller.Settings);}};
@@ -80,9 +80,9 @@ public sealed class RecordingOverlay : ThemedWindow
     {
         if(IsVisible)return;
         Show();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);
-        pill.Opacity=0;slide.Y=8;
+        pill.Opacity=0;slide.Y=0;
         pill.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(160)));
-        slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(8,0,TimeSpan.FromMilliseconds(200)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});
+        slide.BeginAnimation(TranslateTransform.YProperty,null);
     }
     public void SetState(OperationState value)
     {
@@ -109,7 +109,7 @@ public sealed class RecordingOverlay : ThemedWindow
     {
         errorDetails=error?text:null;
         System.Windows.Automation.AutomationProperties.SetName(this,error?text:"SonaBar recording status");
-        notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
+        notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);SetResourceReference(BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");pill.BorderThickness=new Thickness(1);Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
         SetCircle(error?"OverlayError":"Success",new TextBlock{Text=error?"!":"✓",FontSize=22,FontWeight=FontWeights.Bold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
         actions.Content="···";
         dismiss.Stop();dismiss.Interval=TimeSpan.FromSeconds(error?10:controller.Settings.ShowQuickActions?8:1.5);dismiss.Start();
@@ -117,7 +117,7 @@ public sealed class RecordingOverlay : ThemedWindow
     private void UseCompact()
     {
         Width=76;Height=29;pill.Child=compact;pill.Padding=new Thickness(0);
-        pill.Background=Brushes.Black;pill.BorderBrush=new SolidColorBrush(Color.FromRgb(42,42,42));
+        Background=Brushes.Black;pill.Background=Brushes.Black;pill.BorderBrush=Brushes.Transparent;pill.BorderThickness=new Thickness(0);
         waveform.Visibility=Visibility.Visible;
         if(IsVisible)WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);
     }
@@ -157,12 +157,13 @@ public sealed class Waveform : FrameworkElement
     private bool processing;
     private long lastFrame;
     private double processingPhase;
+    private double processingMix;
     public Waveform(){Width=94;Height=30;rendering=(_,_)=>Tick();Unloaded+=(_,_)=>Stop();}
     public void BeginListening()
     {
-        processing=false;target=0;Array.Fill(values,0);Array.Fill(history,0);lastFrame=Stopwatch.GetTimestamp();SetActive(true);InvalidateVisual();
+        processing=false;processingMix=0;target=0;Array.Fill(values,0);Array.Fill(history,0);lastFrame=Stopwatch.GetTimestamp();SetActive(true);InvalidateVisual();
     }
-    public void BeginProcessing(){processing=true;target=0;processingPhase=0;lastFrame=Stopwatch.GetTimestamp();SetActive(true);}
+    public void BeginProcessing(){processing=true;processingMix=0;target=0;processingPhase=0;lastFrame=Stopwatch.GetTimestamp();SetActive(true);}
     public void Stop(){processing=false;target=0;Array.Fill(values,0);Array.Fill(history,0);SetActive(false);InvalidateVisual();}
     private void SetActive(bool value)
     {
@@ -188,6 +189,7 @@ public sealed class Waveform : FrameworkElement
     {
         var now=Stopwatch.GetTimestamp();if(lastFrame!=0&&(now-lastFrame)/(double)Stopwatch.Frequency<1d/30d)return;var elapsed=lastFrame==0?1d/60d:Math.Clamp((now-lastFrame)/(double)Stopwatch.Frequency,1d/240d,.05d);lastFrame=now;
         processingPhase+=elapsed;
+        if(processing)processingMix=Math.Min(1,processingMix+elapsed/.18);
         for(var i=0;i<BarCount;i++)
         {
             var position=(i-(BarCount-1)/2f)/((BarCount-1)/2f);
@@ -213,7 +215,9 @@ public sealed class Waveform : FrameworkElement
         var scale=Math.Min(width/48,heightLimit/22);
         for(var i=0;i<BarCount;i++)
         {
-            var height=processing ? ProcessingHeights[i]*(.94+.06*Math.Sin(processingPhase*5+i*.55)) : minimumHeight+values[i]*(ListeningHeights[i]-minimumHeight);
+            var microphoneHeight=minimumHeight+values[i]*(ListeningHeights[i]-minimumHeight);
+            var processingHeight=ProcessingHeights[i]*(.94+.06*Math.Sin(processingPhase*5+i*.55));
+            var height=processing ? microphoneHeight*(1-processingMix)+processingHeight*processingMix : microphoneHeight;
             context.DrawRoundedRectangle(brush,null,new Rect((2+i*4.5)*scale,(heightLimit-height*scale)/2,barWidth*scale,height*scale),scale,scale);
         }
     }

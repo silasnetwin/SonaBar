@@ -254,11 +254,12 @@ public static class OutputPipeline
             text = Regex.Replace(text, @"(?<![\p{L}\p{N}_])" + Regex.Escape(correction.Heard) + @"(?![\p{L}\p{N}_])", _ => correction.Intended, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return text;
     }
-    public static string Prepare(string text, AppSettings settings)
+    public static string Prepare(string text, AppSettings settings,bool prose=true)
     {
         text = TextProcessing.Clean(text);
         if (settings.CorrectObviousMistakes) text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
-        if (settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
+        if (prose && settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
+        if (prose && settings.AutomaticPunctuation) text = SpeechCleanup.AddSentencePunctuation(text);
         return text;
     }
     public static string EditingInstruction(AppSettings settings, string appInstruction, SpokenRequest request)

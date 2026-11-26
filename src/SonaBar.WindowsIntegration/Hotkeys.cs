@@ -355,6 +355,13 @@ public static class WindowIntegration
         Native.SetWindowPos(window,0,Math.Clamp(x,area.Left,area.Right-pixelWidth),Math.Clamp(y,area.Top,area.Bottom-pixelHeight),pixelWidth,pixelHeight,0x0010|0x0004);
     }
     public static (int Left,int Top) WindowPosition(nint window){if(!Native.GetWindowRect(window,out var rect))throw new InvalidOperationException("Could not save overlay position.");return(rect.Left,rect.Top);}
+    public static void RemoveOverlayFrame(nint handle)
+    {
+        if(handle==0)return;
+        var noBorder=unchecked((int)0xFFFFFFFE);var noCorners=1;
+        DwmSetWindowAttribute(handle,34,ref noBorder,sizeof(int));
+        DwmSetWindowAttribute(handle,33,ref noCorners,sizeof(int));
+    }
     public static void MakeNonActivating(nint handle) => Native.SetWindowLongPtr(handle, -20, Native.GetWindowLongPtr(handle, -20) | 0x08000000 | 0x00000080);
     public static void SetStartup(bool enabled)
     {

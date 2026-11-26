@@ -108,9 +108,17 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     {
         using var reader = new AudioFileReader(path);
         if (reader.WaveFormat.SampleRate != 16_000 || reader.WaveFormat.Channels != 1) throw new InvalidDataException("SonaBar speech input must be a 16 kHz mono WAV file.");
-        var all = new List<float>(); var buffer = new float[16_384]; int read;
-        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0) { token.ThrowIfCancellationRequested(); all.AddRange(buffer.AsSpan(0, read).ToArray()); }
-        return all.ToArray();
+        var samples=new float[checked((int)(reader.Length/sizeof(float)))];
+        var offset=0;
+        while(offset<samples.Length)
+        {
+            token.ThrowIfCancellationRequested();
+            var read=reader.Read(samples,offset,Math.Min(16384,samples.Length-offset));
+            if(read==0)break;
+            offset+=read;
+        }
+        if(offset!=samples.Length)Array.Resize(ref samples,offset);
+        return samples;
     }
 
     private static class Native

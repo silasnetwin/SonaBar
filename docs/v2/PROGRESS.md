@@ -84,3 +84,41 @@ The earlier personal build preparation is included in this checkpoint. It isolat
 Clipboard investigation reproduced correct native RTF/HTML bytes while .NET 10 GetData returned empty or zero-filled strings. Native reader evidence was captured in artifacts/v2/clipboard-native.trx. Native common-format publication, raw rich-format capture, snapshot sequence guards and exact native assertions avoid the affected managed read path. File-drop paths and bitmap pixels are also checked. Tests retain exact text/format expectations and add 20 repeated roundtrips plus separate-service preservation. Unknown clipboard formats retain the existing OLE path. A runtime-specific issue remains the observed boundary, without a claim that a particular upstream patch causes it.
 
 The existing ZIP was created before this insertion correction and is superseded by the executable. It must be refreshed after manual acceptance. No additional speech benchmarks or models were introduced during this correction.
+
+## Daily-driver polish — 26 November 2026
+
+User reported that the manual ChatGPT dictation test succeeded. Preserved the verified clipboard delivery path and Parakeet engine.
+
+Removed the pill's bright frame at both layers. Theme.Apply no longer applies main-window DWM caption/border attributes to RecordingOverlay. Source initialization explicitly suppresses the native border and corner preference, while the existing rounded HWND region defines the capsule. The compact window background is black, with zero WPF border thickness. Removed the translated content reveal that exposed light pixels within the clipped HWND. The fade remains. Waveform refresh is capped at 30 Hz, inactive rendering remains unsubscribed, and listening-to-processing geometry blends over 180 ms.
+
+Parakeet retains the existing CPU decoder configuration and warm-model path. Its WAV loader now allocates one output float buffer and reads directly into it instead of growing a List and allocating arrays for every chunk. Native real-inference smoke passed with the existing Parakeet model and tracked JFK reference. No new model downloads or comparative benchmarks were run.
+
+Added conservative deterministic sentence capitalization and terminal periods for prose. Preserves existing punctuation, quoted content, URLs, mixed-case leading names and code syntax. Code and terminal application contexts skip prose punctuation and filler removal. Optional filler removal handles explicit German/English hesitation sounds, preserving German um and meaningful conversational particles. It remains controlled by the existing setting. No grammar model is invoked for normal dictation.
+
+Awaited transactional statistics persistence before returning to idle, eliminating the refresh-before-write race. Real local database verification found 20 dictations and 411 words in both lifetime and daily aggregates, with 7 actual text improvements. Full-window captures of the running development app show those real totals and populated application charts. These are real user events. No synthetic statistics were inserted.
+
+Remaining pages share warm, borderless cards with consistent 20/16-pixel padding. Restored a contextual Save settings button in page headers, because the minimal footer removed the former global save action. This preserves settings persistence while keeping the footer lightweight. Reviewed dictionary, snippets, general settings and file transcription captures, plus dark snippets and populated Insights. All 19 existing destinations render in the smoke run.
+
+A .NET 10 managed clipboard read again produced an empty plain-text result during repeated preservation tests. The clipboard service now uses the same native Unicode read approach as the existing raw rich-text path. Exact plain-text test assertions also read native clipboard contents. They retain the same expected string. No test was disabled. Final full suite passes 266/266, including all earlier 252 cases and 14 new cleanup cases. Release build reports zero warnings and errors. Native ASR smoke exits 0. Final overlay probe reports retained=true. An earlier desktop probe reported false while the desktop was active, so this is one successful controlled sample, not a universal focus guarantee.
+
+Built a flat-root portable ZIP and a self-contained development installer. Installer payload path is configurable for reproducibility. Development setup has an independent install folder, shortcuts, uninstall registration and startup key, preserving the existing installation. Native runtime and optional Qwen runtime are reused from the installed SonaBar package, with existing licenses. Model weights are excluded.
+
+Installer --verify-payload checks mandatory files and path containment without installing. Verification exited 0 for 15701 entries. The installer is unsigned and an actual install/uninstall cycle has not been executed. The final launched SonaBar.App.dll hash matches the portable ZIP entry. Both packages include the final settings Save action.
+
+The updated development app was restarted after the user confirmed it was ready. Full-window screenshots under artifacts/v2/screenshots/polish-development include Home, Insights and the remaining utility/settings destinations in light and dark. Capsule captures are under artifacts/v2/screenshots/full-pill-idle.png and full-pill-processing.png.
+
+Outputs
+- dist/SonaBar-2-Development/SonaBar.App.exe
+- dist/SonaBar-2-Polish-Portable-x64.zip
+- dist/SonaBar-2-Polish-Setup-x64.exe
+
+Build commands
+- dotnet test SonaBar.slnx -c Release
+- dotnet publish src/SonaBar.App -c Release -r win-x64 --self-contained true -p:PublishTrimmed=false -p:DefineConstants=SONABAR_DEVELOPMENT -o dist/SonaBar-2-Development
+- Create a flat-root ZIP from that folder with the existing runtime dependencies and license files.
+- dotnet publish installer/SonaBar.Setup -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DefineConstants=SONABAR_DEVELOPMENT -p:SonaBarPayloadPath=<absolute-ZIP-path>
+- Run the resulting installer with --verify-payload <report-path> for read-only payload verification.
+
+Package SHA-256
+SonaBar-2-Polish-Portable-x64.zip 7FDDD035369DC6A70ACFC34D575CF60EADD97C686F08D0CD03A812F170A15969
+SonaBar-2-Polish-Setup-x64.exe 8EC7DCF1990D31A026E095155FB4F0F05BF1B66398D2BBEFF8A95EE8480BAFD2
