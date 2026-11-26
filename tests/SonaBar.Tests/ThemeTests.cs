@@ -61,7 +61,7 @@ public class ThemeTests
                         content.Measure(new System.Windows.Size(430, 660)); content.Arrange(new Rect(0, 0, 430, 660)); content.UpdateLayout();
                         Assert.True(content.ActualWidth > 0, $"{theme}/{page}: width={content.ActualWidth}, height={content.ActualHeight}, type={content.GetType().Name}");
                         Assert.InRange(content.ActualWidth, 380, 430);
-                        Assert.Equal(surface, ((SolidColorBrush)((System.Windows.Controls.Panel)content).Background).Color);
+                        Assert.Equal(windowBackground, ((SolidColorBrush)((System.Windows.Controls.Panel)content).Background).Color);
                         if (page is "About")
                         {
                             var source = FindButton(window, "Source code on GitHub");

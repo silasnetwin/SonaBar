@@ -4,6 +4,15 @@ using Xunit;
 namespace SonaBar.Tests;
 public sealed class StorageTests : IDisposable
 {
+    [Fact] public void TextImprovementsCountOnlyChangedNonemptyOutputs()
+    {
+        var repository=new HistoryRepository(directory);
+        var entry=new HistoryEntry(0,DateTimeOffset.Now,"hello","Hello.",2,"en","Notepad.exe","base");
+        repository.Add(entry,false);
+        repository.Add(entry with { Original="same",Enhanced="same" },false);
+        Assert.Equal(1,new HistoryRepository(directory).TextImprovements());
+        repository.ResetStatistics();Assert.Equal(0,repository.TextImprovements());
+    }
     [Fact] public void DailyCountsPersistWithoutTranscriptHistoryAndResetWithStatistics()
     {
         var repository=new HistoryRepository(directory);

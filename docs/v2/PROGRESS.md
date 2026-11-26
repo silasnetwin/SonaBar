@@ -46,3 +46,23 @@ Reviewed Home and Insights content captures in light and dark and fixed clipped 
 BAWA routing, native Windows chrome and layout guidance inform implementation. Existing Microsoft WinUI guidance informs semantics and migration boundaries. Astryx semantic surface/type consistency is applied through the existing palette. UI remains native WPF as documented in the architecture decision, preserving backend compatibility.
 
 Phase B physical-key tests, Escape cancellation, live microphone level behavior, focus retention and actual Notepad/browser insertion remain unverified. These requirements prevent claiming Phase B complete. Phase C remains an initial milestone. No new model benchmark was run, and Parakeet remains the provisional engine candidate.
+
+## Premium correction checkpoint — 26 November 2026
+
+Implemented the supplied target's structure in native WPF. Rail buttons have no individual borders, use original vector paths, hover/focus feedback and subtle selected backgrounds. Native title-bar resizing and system caption buttons remain. The content now sits in a rounded surface over the warm window background. Light tokens use the requested #F1F0EB, #FAFAF8, #F0EFE9, #202020, #666666, #E5E3DB and #287B76. Dark cards retain warm graphite and muted teal.
+
+Insights has Your usage and Your voice selectors with visible active underlining, three statistic cards and two side-by-side panels. WPM, changed-output count and total words are real stored values. Your voice shows speed, average duration, dictation count and language distribution. Activity has month labels, daily tooltips, current/longest streak, square calendar cells and a teal legend. Desktop chart tracks are custom borderless shapes. Empty usage category rows show zero. Existing nonempty usage uses actual application identifiers, with classification still pending.
+
+A new additive improvement_totals table counts nonempty output that differs from original, including deterministic formatting. Existing retained history contributes to initial migration. Counts persist when transcript storage is disabled. Reset statistics resets this count. A regression test checks changed versus identical output and reset.
+
+The global footer now shows a small status dot, actual engine readiness and the configured model name. Recording remains available through the global shortcut, tray and accessible Home recording action. Existing secondary pages remain in All pages. WPF backend and functional services were preserved.
+
+Used BAWA design-from-app guidance for proportion, spacing, native icons and iterative screenshot review. The bundled measurement script failed in its PowerShell Add-Type dependency setup, so direct visual reference comparison and the supplied explicit tokens guided the correction. Microsoft design guidance informed keyboard access, native chrome and automation names. Astryx's actual instructions were reviewed and semantic token consistency applied within the existing native stack.
+
+Added full-window PrintWindow captures including the native title bar, cropped to DWM visible frame bounds. Actual captured windows were visually inspected and refined. Evidence under artifacts/v2/screenshots includes full-Overview-Light.png, full-Overview-Dark.png, full-Statistics-Light.png, full-Statistics-Dark.png, full-pill-idle.png, full-pill-processing.png and full-pill-microphone.png. These replace earlier content-only screenshot limitations for this checkpoint.
+
+The user explicitly approved a brief microphone test. The real AudioCaptureService captured locally for two seconds. 39 level callbacks arrived, peak RMS 0.40578014. The pill used these actual levels and a full-window capture was saved. Capture stopped and test WAV files were deleted. Report artifacts/v2/premium-review/microphone-check.json records capturingAfterStop=false. A separate overlay transition test recorded foreground retention=true in artifacts/v2/premium-layout/pill-focus.json.
+
+Build passes with zero warnings/errors. All 19 existing destinations render with smoke exit 0. One complete regression run passed 250/250, including the new improvement count test. The subsequent run passed 249/250 with the existing intermittent clipboard RTF test failing again. The original test was preserved. This remains a release blocker. No benchmark or new speech engine was added.
+
+Physical Caps Lock hold/release, Escape cancellation and actual Notepad/browser insertion remain unverified. The microphone verification directly started/stopped the real audio service, bypassing transcription and insertion. Resized and populated state visual review, broader DPI checks and application classification remain open. This is a visual correction milestone with outstanding core verification.

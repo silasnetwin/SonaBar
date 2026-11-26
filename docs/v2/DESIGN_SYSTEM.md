@@ -16,3 +16,7 @@ All supplied SVGs use viewBox 0 0 48 22. Ten rectangles have width 2, radius 1 a
 ## Implemented desktop surfaces
 
 The initial native WPF desktop uses a 64-pixel rail, 36-pixel content margins, restrained 28-pixel headings, warm content surfaces and teal actions. Standard Windows title-bar behavior replaces fixed compact chrome. Home uses simple date-grouped text rows. Insights uses three lifetime metrics, a six-month activity calendar with full month labels and a per-application horizontal chart. Light and dark content renders were visually reviewed. Selected-page indication and populated-state refinement remain pending.
+
+## Supplied target correction
+
+Use a 48-pixel rail, 32-pixel borderless icon targets with 8-pixel gaps, rounded content surface, 20-pixel content insets, 12-pixel card radii and 16-pixel card padding. Metrics use 24-pixel values and 13-pixel labels. Chart tracks are 5 pixels high with restrained teal fill. Footer uses 12-pixel status/model text. Light Card is #F0EFE9, separate from Content #FAFAF8. Selected rail backgrounds and underlined page selectors replace individual navigation button outlines. Full native-window capture and visual review are part of acceptance.

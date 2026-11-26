@@ -77,26 +77,28 @@ public sealed partial class MainWindow : ThemedWindow
         UseNativeChrome();
         DataContext = c;
         var layout = new Grid();
-        layout.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,"Surface");
+        layout.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,"WindowBackground");
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(64)});
+        layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(48)});
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         var rail=BuildNavigationRail();Grid.SetRowSpan(rail,3);layout.Children.Add(rail);
-        var content = new Grid { Margin = new Thickness(36,28,36,0) };
+        var content = new Grid { Margin = new Thickness(20,20,20,0) };
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition());
         pageHeader = new Grid { HorizontalAlignment=HorizontalAlignment.Stretch };
-        heading.Margin=new Thickness(0,0,0,2); heading.FontWeight=FontWeights.SemiBold;
+        heading.FontSize=20;heading.Margin=new Thickness(0,0,0,12); heading.FontWeight=FontWeights.SemiBold;
         subtitle.Margin=new Thickness(0,0,0,10);
         pageHeader.Children.Add(Ui.Stack(heading,subtitle));
         content.Children.Add(pageHeader);
         page.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         page.Focusable=false; page.IsTabStop=false;
         pageScroll.Content=page; pageScroll.Margin=new Thickness(0,2,0,10); pageScroll.HorizontalAlignment=HorizontalAlignment.Stretch; pageScroll.HorizontalContentAlignment=HorizontalAlignment.Stretch; Grid.SetRow(pageScroll,1); content.Children.Add(pageScroll);
-        Grid.SetRow(content,1);Grid.SetColumn(content,1); layout.Children.Add(content);
-        var footer = BuildFooter(); Grid.SetRow(footer,2);Grid.SetColumn(footer,1); layout.Children.Add(footer);
+        var surface=new Border{CornerRadius=new CornerRadius(20,20,0,0),Child=content,Margin=new Thickness(0,8,8,0)};
+        surface.SetResourceReference(Border.BackgroundProperty,"Surface");
+        Grid.SetRow(surface,1);Grid.SetColumn(surface,1);layout.Children.Add(surface);
+        var footer = BuildEngineFooter(); Grid.SetRow(footer,2);Grid.SetColumn(footer,1); layout.Children.Add(footer);
         Content=layout;
         Closing += (_,e) => { e.Cancel=true; Hide(); };
         AllowDrop = true; Drop += async (_,e) => { if(e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files) { Navigate("Files"); await ProcessFilesAsync(files); } };
@@ -295,6 +297,8 @@ public sealed partial class MainWindow : ThemedWindow
     }
     private void UpdateFooter()
     {
+        if(engineStatus is not null)engineStatus.Text=c.PresenceLabel;
+        if(engineModel is not null)engineModel.Text=c.SpeechModelName;
         if(footerStatus is null||footerAction is null||footerDetail is null||footerSave is null||footerWave is null)return;
         var state=c.Machine.State; var recording=state==OperationState.Recording; var busy=c.Busy;
         footerStatus.Text=c.PresenceLabel;
@@ -314,6 +318,8 @@ public sealed partial class MainWindow : ThemedWindow
     public void Navigate(string name)
     {
         currentPage=name;
+        foreach(var (key,button) in railButtons)
+        {button.SetResourceReference(Control.BackgroundProperty,key==name?"Border":"WindowBackground");}
         var label=PageLabelFor(name);
         if(pageChoice.SelectedItem is not string selected||selected!=label)
         {
@@ -327,6 +333,7 @@ public sealed partial class MainWindow : ThemedWindow
         // repeats the message and pushes the actual content down.
         var showHeader = name is not ("Welcome" or "Overview");
         if(pageHeader is not null)pageHeader.Visibility=showHeader?Visibility.Visible:Visibility.Collapsed;
+        subtitle.Visibility=name=="Statistics"?Visibility.Collapsed:Visibility.Visible;
         subtitle.Text=name switch
         {
             "Welcome"=>"A private Windows dictation app.",

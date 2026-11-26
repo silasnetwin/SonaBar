@@ -30,3 +30,9 @@ Phase C uses the existing native WPF presentation layer. WinUI migration remains
 Navigation uses an icon rail with tooltips and accessible names. Active-page indication and broader keyboard, populated history, resize and DPI interaction review remain open. Captures are actual WPF control renders from a launched app and omit the native window frame. The Home/Insights concept image was absent from the supplied reference files, so their first implementation follows the written brief and palette.
 
 Success/error pill notices retain their larger recovery presentation. Configurable idle pill visibility remains pending. Installation and portable packaging were not rebuilt at this milestone.
+
+## Premium correction status
+
+Full native-window screenshots and real microphone-level verification are now available. The latest full suite is 249/250 because the historical clipboard RTF failure recurred after a 250/250 pass. Physical hotkeys and Notepad/browser insertion are still unverified. Daily streaks cover events tracked by the new daily table. Text improvements count changed nonempty outputs, including formatting, and backfill only retained legacy history. Application usage classification remains pending. Screenshot test stores are empty by design and contain no invented usage.
+
+Native system title-bar layout is retained. The heatmap currently shows approximately sixteen weeks. Its range is fixed. Your voice exposes real speed, average duration, count and language totals. Historical speed trends remain pending.

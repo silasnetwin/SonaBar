@@ -80,6 +80,8 @@ public sealed class HistoryRepository
         cmd.CommandText = """
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, stamp TEXT NOT NULL, original TEXT NOT NULL, enhanced TEXT NOT NULL, duration REAL NOT NULL, language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS improvement_totals(id INTEGER PRIMARY KEY CHECK(id=1), count INTEGER NOT NULL);
+            INSERT OR IGNORE INTO improvement_totals SELECT 1,COUNT(*) FROM history WHERE enhanced<>original AND enhanced<>'';
             CREATE TABLE IF NOT EXISTS daily_activity(day TEXT NOT NULL, application TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(day,application));
             CREATE TABLE IF NOT EXISTS statistics(language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(language,application,model));
             """;
@@ -100,7 +102,10 @@ public sealed class HistoryRepository
         cmd.ExecuteNonQuery();
         cmd.CommandText="INSERT INTO daily_activity VALUES($day,$application,1,$duration,$words) ON CONFLICT(day,application) DO UPDATE SET dictations=dictations+1,duration=duration+$duration,words=words+$words";
         cmd.Parameters.AddWithValue("$day",entry.Timestamp.LocalDateTime.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture));
-        cmd.ExecuteNonQuery(); transaction.Commit();
+        cmd.ExecuteNonQuery();
+        if(!string.IsNullOrWhiteSpace(entry.Enhanced)&&entry.Enhanced!=entry.Original)
+        { cmd.CommandText="UPDATE improvement_totals SET count=count+1 WHERE id=1";cmd.ExecuteNonQuery(); }
+        transaction.Commit();
         if(retentionDays>0)Prune(retentionDays);
     }
     public int Prune(int days,DateTimeOffset? now=null)
@@ -123,7 +128,13 @@ public sealed class HistoryRepository
     }
     public void Delete(long id) { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM history WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id); cmd.ExecuteNonQuery(); }
     public void ClearHistory() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA secure_delete=ON; DELETE FROM history; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"; cmd.ExecuteNonQuery(); }
-    public void ResetStatistics() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM statistics; DELETE FROM daily_activity"; cmd.ExecuteNonQuery(); }
+    public void ResetStatistics() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM statistics; DELETE FROM daily_activity; UPDATE improvement_totals SET count=0"; cmd.ExecuteNonQuery(); }
+    public long TextImprovements()
+    {
+        using var db=Open();using var command=db.CreateCommand();
+        command.CommandText="SELECT count FROM improvement_totals WHERE id=1";
+        return Convert.ToInt64(command.ExecuteScalar());
+    }
     public IReadOnlyDictionary<DateOnly,long> DailyActivity()
     {
         using var db=Open();using var command=db.CreateCommand();

@@ -172,9 +172,12 @@ public partial class App : Application
                 {
                     window.Navigate(destination);
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
-                    SaveElement((FrameworkElement)window.Content,"desktop-"+destination+"-"+theme+".png",1000,700);
+                    window.Width=960;window.Height=740;window.UpdateLayout();
+                    await Task.Delay(180);
+                    WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-"+destination+"-"+theme+".png"));
                 }
             }
+            var focusBeforePill=WindowCapture.GetForegroundWindow();
             overlay.ShowPreparing();
             await Task.Delay(220);
             SaveElement((FrameworkElement)overlay.Content,"pill-idle.png",76,29);
@@ -185,7 +188,33 @@ public partial class App : Application
             overlay.SetState(OperationState.Transcribing);
             await Task.Delay(240);
             SaveElement((FrameworkElement)overlay.Content,"pill-processing.png",76,29);
+            WindowCapture.Save(overlay,Path.Combine(Brand.DataRoot,"full-pill-processing.png"));
+            overlay.ShowPreparing();await Task.Delay(200);
+            WindowCapture.Save(overlay,Path.Combine(Brand.DataRoot,"full-pill-idle.png"));
+            if(e.Args.Contains("--smoke-microphone"))
+            {
+                var audio=services.GetRequiredService<AudioCaptureService>();
+                var path=Path.Combine(Brand.DataRoot,"Temp","microphone-check.wav");
+                var samples=0;float peak=0;
+                void OnLevel(float value){Interlocked.Increment(ref samples);peak=Math.Max(peak,value);Dispatcher.BeginInvoke(()=>overlay.AddLevel(value));}
+                audio.Level+=OnLevel;
+                try
+                {
+                    overlay.SetState(OperationState.Recording);
+                    audio.Start(path,CaptureMode.Microphone,null);
+                    await Task.Delay(2000);
+                    WindowCapture.Save(overlay,Path.Combine(Brand.DataRoot,"full-pill-microphone.png"));
+                }
+                finally
+                {
+                    await audio.StopAsync();audio.Level-=OnLevel;
+                    foreach(var file in Directory.GetFiles(Path.Combine(Brand.DataRoot,"Temp"),"microphone-check*"))File.Delete(file);
+                    overlay.Dismiss();
+                }
+                await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"microphone-check.json"),System.Text.Json.JsonSerializer.Serialize(new{samples,peak,capturingAfterStop=audio.IsCapturing}));
+            }
             overlay.Dismiss();
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"pill-focus.json"),System.Text.Json.JsonSerializer.Serialize(new{retained=focusBeforePill==WindowCapture.GetForegroundWindow()}));
             using(var sampledProcess=Process.GetCurrentProcess())
             {
                 var initialCpu=sampledProcess.TotalProcessorTime;
