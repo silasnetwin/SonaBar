@@ -4,6 +4,19 @@ using Xunit;
 namespace SonaBar.Tests;
 public sealed class StorageTests : IDisposable
 {
+    [Fact] public void DailyCountsPersistWithoutTranscriptHistoryAndResetWithStatistics()
+    {
+        var repository=new HistoryRepository(directory);
+        var stamp=DateTimeOffset.Now;
+        var entry=new HistoryEntry(0,stamp,"private words","private words",3,"de","Notepad.exe","parakeet");
+        repository.Add(entry,false);
+        repository.Add(entry,false);
+        Assert.Empty(repository.Search());
+        Assert.Equal(2,new HistoryRepository(directory).DailyActivity()[DateOnly.FromDateTime(stamp.LocalDateTime)]);
+        repository.ResetStatistics();
+        Assert.Empty(repository.DailyActivity());
+    }
+
     private readonly string directory=Path.Combine(Path.GetTempPath(),"SonaBar-tests-"+Guid.NewGuid());
     [Theory][InlineData("{\"Language\":null}")][InlineData("{\"PlainHotkey\":null}")][InlineData("{\"SchemaVersion\":\"wrong\"}")][InlineData("[]")]
     public void StructurallyInvalidSettingsRecoverWithoutCrashing(string json){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),json);var store=new SettingsStore(directory);Assert.Equal(SpeechQuality.Balanced,store.Load().Quality);Assert.NotNull(store.RecoveryMessage);}

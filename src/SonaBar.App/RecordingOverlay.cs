@@ -130,6 +130,7 @@ public sealed class RecordingOverlay : ThemedWindow
 }
 public sealed class Waveform : FrameworkElement
 {
+    private static readonly System.Windows.Media.Brush ProcessingBrush = new SolidColorBrush(Color.FromRgb(160,160,160));
     private const int BarCount=10;
     private static readonly double[] ProcessingHeights=[4,7,10,4,7,10,4,7,10,4];
     private static readonly double[] ListeningHeights=[4,7,10,14,18,11,16,8,5,3];
@@ -192,7 +193,7 @@ public sealed class Waveform : FrameworkElement
     }
     protected override void OnRender(DrawingContext context)
     {
-        var brush=processing?Brushes.DarkGray:Brushes.White;
+        var brush=processing?ProcessingBrush:Brushes.White;
         const double minimumHeight=2,barWidth=2;
         var width=RenderSize.Width>0?RenderSize.Width:Width;
         var heightLimit=RenderSize.Height>0?RenderSize.Height:Height;

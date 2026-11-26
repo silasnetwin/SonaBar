@@ -37,27 +37,14 @@ public class ThemeTests
                 var settings = new AppSettings(); using var models = new ModelManager(Path.Combine(root, "models")); using var audio = new AudioCaptureService(); using var speech = new WhisperEngine(); using var writing = new LocalEnhancementEngine(); using var hotkeys = new GlobalHotkeyService(); using var ducker = new AudioDucker(); var clipboard = new ClipboardService();
                 using var controller = new AppController(settings, new SettingsStore(root), new HistoryRepository(root), models, audio, speech, writing, clipboard, new TextInsertionService(clipboard), hotkeys, ducker);
                 var window = new MainWindow(controller); app.MainWindow = window; controller.SetResult("Morgen treffen wir uns um 11 Uhr. Bring bitte die Folien mit.");
-                // The compact shell is the only product window: a custom rounded title bar,
-                // no resize handle, and a fixed everyday width instead of the old workspace.
-                Assert.Equal(WindowStyle.None, window.WindowStyle);
-                Assert.Equal(ResizeMode.NoResize, window.ResizeMode);
-                var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(window);
-                Assert.NotNull(chrome);
-                Assert.Equal(0, chrome.CaptionHeight);
-                Assert.Equal(new Thickness(0), chrome.ResizeBorderThickness);
-                Assert.False(chrome.UseAeroCaptionButtons);
+                Assert.Equal(WindowStyle.SingleBorderWindow, window.WindowStyle);
+                Assert.Equal(ResizeMode.CanResize, window.ResizeMode);
                 Assert.True(window.ShowInTaskbar);
-                Assert.InRange(window.Width, 380, 430);
-                Assert.InRange(window.Height, 520, 660);
+                Assert.InRange(window.Width, 760, 1080);
+                Assert.InRange(window.Height, 600, 780);
                 Assert.NotNull(FindButton(window, "Settings"));
-                Assert.NotNull(FindButton(window, "Minimise"));
-                Assert.NotNull(FindButton(window, "Close"));
-                var pin = FindButton(window, "Keep SonaBar on top");
-                Assert.NotNull(pin);
-                pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.True(window.Topmost);
-                pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert.False(window.Topmost);
+                Assert.NotNull(FindButton(window, "Home"));
+                Assert.NotNull(FindButton(window, "Insights"));
                 // The footer follows the readiness state, so a missing model cannot be labelled
                 // "Ready to listen" anywhere in the window.
                 Assert.Equal(controller.Readiness.Label, controller.PresenceLabel);

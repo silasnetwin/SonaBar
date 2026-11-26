@@ -12,3 +12,9 @@ Preserve the backend modules and first improve the existing speech path. Microso
 
 WinUI adoption remains conditional on measured startup, working set and integration parity. Phase A changes only the inference verification utility. Full build.ps1 also builds native dependencies and bundles a Python runtime. Managed build success alone does not qualify release packaging.
 
+
+## Desktop milestone
+
+MainWindow retains its existing controller and destination methods. DesktopPages supplies a native WPF navigation rail and two new views. Native window chrome provides resize, maximize, minimize and close. The All pages menu preserves secondary tools.
+
+HistoryRepository creates daily_activity additively with a day/application key. Each Add transaction updates lifetime and daily counts alongside optional history. Date keys use the event's local date. ResetStatistics clears both tables. This stores counts and application identifiers, without transcription text in daily_activity. Historical aggregate backfill is intentionally unavailable because the old statistics schema has no dates.

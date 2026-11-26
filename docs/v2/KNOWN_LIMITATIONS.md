@@ -18,3 +18,15 @@ Caps Lock settings validation is tested. Physical hook behavior, lost key-up rec
 Idle capsule visibility remains hidden by default. No new idle visibility setting was added. The preparation state renders stationary dots. Success/error notices retain the existing expanded design. Pill snapshots use synthetic levels and WPF content rendering. No claim of live microphone or complete desktop screenshot verification is made.
 
 Natural German samples, noisy speech, technical vocabulary, proper-name accuracy, Nemotron timing, per-process VRAM and end-to-end stop-to-insert latency remain open. The engine candidate is provisional. No production default was changed.
+
+## Desktop checkpoint superseding earlier test status
+
+Latest full regression runs pass 249/249. Clipboard snapshot handling was simplified and its captured RTF assertion strengthened. The previous intermittent failures warrant additional stress verification before release.
+
+Physical Caps Lock hold/release, Escape cancellation, focus retention, Notepad insertion and browser insertion have not been demonstrated in this checkpoint. Pill dimensions, geometry and three rendered states were inspected through the existing app smoke capture path, using synthetic microphone levels.
+
+Phase C uses the existing native WPF presentation layer. WinUI migration remains deferred. Home and Insights currently show actual empty states in isolated test-store captures. Desktop usage charts use existing executable metadata and word totals. Category classification and tracking opt-out refinements remain pending. Daily counts begin with this version and are recorded in the local timezone at event time. Old aggregate totals have no recoverable daily detail. The heatmap currently has a fixed six-month range.
+
+Navigation uses an icon rail with tooltips and accessible names. Active-page indication and broader keyboard, populated history, resize and DPI interaction review remain open. Captures are actual WPF control renders from a launched app and omit the native window frame. The Home/Insights concept image was absent from the supplied reference files, so their first implementation follows the written brief and palette.
+
+Success/error pill notices retain their larger recovery presentation. Configurable idle pill visibility remains pending. Installation and portable packaging were not rebuilt at this milestone.

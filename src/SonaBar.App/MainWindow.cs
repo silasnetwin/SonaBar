@@ -41,8 +41,7 @@ public sealed partial class MainWindow : ThemedWindow
     private Button? homeCopy;
     private Button? homePrimary;
     private bool selectingPage;
-    // One compact shell owns every destination. The selector is the only navigation
-    // chrome, so the old 1080x780 workspace cannot reappear by accident.
+    // The desktop rail and All pages menu share the existing destinations.
     private static readonly (string Label,string Key)[] PageCatalog =
     [
         ("Home","Overview"),
@@ -69,22 +68,23 @@ public sealed partial class MainWindow : ThemedWindow
     public MainWindow(AppController controller)
     {
         c = controller; Title = "SonaBar";
-        // The compact shell is the only product window. It never grows into the old
-        // multi-page workspace, and all tools are reached through the page selector.
+        // Keep native resizing and caption actions for the desktop workspace.
         var workArea = SystemParameters.WorkArea;
-        Width = Math.Min(430, workArea.Width - 24);
-        Height = Math.Max(520, Math.Min(660, workArea.Height - 32));
-        MinWidth = Math.Min(380, Width);
+        Width = Math.Min(1080, workArea.Width - 24);
+        Height = Math.Max(600, Math.Min(780, workArea.Height - 32));
+        MinWidth = Math.Min(760, Width);
         MinHeight = Math.Min(520, Height);
-        UseCompactChrome();
+        UseNativeChrome();
         DataContext = c;
         var layout = new Grid();
         layout.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,"Surface");
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.Children.Add(BuildCompactHeader());
-        var content = new Grid { Margin = new Thickness(20,0,20,0) };
+        layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(64)});
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        var rail=BuildNavigationRail();Grid.SetRowSpan(rail,3);layout.Children.Add(rail);
+        var content = new Grid { Margin = new Thickness(36,28,36,0) };
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition());
         pageHeader = new Grid { HorizontalAlignment=HorizontalAlignment.Stretch };
@@ -95,8 +95,8 @@ public sealed partial class MainWindow : ThemedWindow
         page.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         page.Focusable=false; page.IsTabStop=false;
         pageScroll.Content=page; pageScroll.Margin=new Thickness(0,2,0,10); pageScroll.HorizontalAlignment=HorizontalAlignment.Stretch; pageScroll.HorizontalContentAlignment=HorizontalAlignment.Stretch; Grid.SetRow(pageScroll,1); content.Children.Add(pageScroll);
-        Grid.SetRow(content,1); layout.Children.Add(content);
-        var footer = BuildFooter(); Grid.SetRow(footer,2); layout.Children.Add(footer);
+        Grid.SetRow(content,1);Grid.SetColumn(content,1); layout.Children.Add(content);
+        var footer = BuildFooter(); Grid.SetRow(footer,2);Grid.SetColumn(footer,1); layout.Children.Add(footer);
         Content=layout;
         Closing += (_,e) => { e.Cancel=true; Hide(); };
         AllowDrop = true; Drop += async (_,e) => { if(e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files) { Navigate("Files"); await ProcessFilesAsync(files); } };
@@ -278,7 +278,7 @@ public sealed partial class MainWindow : ThemedWindow
     }
     private void MachineChanged(OperationState state)
     {
-        Dispatcher.BeginInvoke(()=>{UpdateFooter();UpdateWaveformState();});
+        Dispatcher.BeginInvoke(()=>{UpdateFooter();UpdateWaveformState();if(state==OperationState.Idle && currentPage is "Overview" or "Statistics")Navigate(currentPage);});
     }
     private void AudioLevel(float level) => Dispatcher.BeginInvoke(()=>footerWave?.Add(level));
     private void UpdateWaveformState()
@@ -322,7 +322,7 @@ public sealed partial class MainWindow : ThemedWindow
             selectingPage=false;
         }
         if(navRow is not null)navRow.Visibility=name=="Welcome"?Visibility.Collapsed:Visibility.Visible;
-        heading.Text=name switch { "Overview"=>"SonaBar","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
+        heading.Text=name switch { "Overview"=>"SonaBar","Statistics"=>"Insights","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
         // Home and onboarding carry their own headline; a second title above them only
         // repeats the message and pushes the actual content down.
         var showHeader = name is not ("Welcome" or "Overview");
@@ -354,7 +354,7 @@ public sealed partial class MainWindow : ThemedWindow
         };
         page.Content = name switch
         {
-            "Welcome" => Welcome(), "Overview" => Overview(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => Statistics(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
         pageScroll.ScrollToTop();
         UpdateFooter();

@@ -164,6 +164,17 @@ public partial class App : Application
                 using(var stream=File.Create(Path.Combine(Brand.DataRoot,"smoke-shot.png")))encoder.Save(stream);
                 window.Navigate("Overview");
             }
+            window.Show();
+            foreach(var theme in new[]{"Light","Dark"})
+            {
+                Theme.Apply(theme);
+                foreach(var destination in new[]{"Overview","Statistics"})
+                {
+                    window.Navigate(destination);
+                    await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                    SaveElement((FrameworkElement)window.Content,"desktop-"+destination+"-"+theme+".png",1000,700);
+                }
+            }
             overlay.ShowPreparing();
             await Task.Delay(220);
             SaveElement((FrameworkElement)overlay.Content,"pill-idle.png",76,29);

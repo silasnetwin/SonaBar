@@ -16,14 +16,8 @@ public sealed class ClipboardService
     {
         var source = Clipboard.GetDataObject(); var copy = new DataObject();
         if (source is null) return copy;
-        if(Clipboard.ContainsImage())
-        {
-            using var bitmap=Clipboard.GetImage();
-            if(bitmap is not null)copy.SetImage(new System.Drawing.Bitmap(bitmap));
-        }
         foreach (var format in source.GetFormats(false))
         {
-            if(format==DataFormats.Bitmap&&copy.ContainsImage())continue;
             var value = source.GetData(format, false);
             if (value is null) continue;
             object clone = value switch

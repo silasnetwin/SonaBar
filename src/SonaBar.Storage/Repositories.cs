@@ -80,6 +80,7 @@ public sealed class HistoryRepository
         cmd.CommandText = """
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, stamp TEXT NOT NULL, original TEXT NOT NULL, enhanced TEXT NOT NULL, duration REAL NOT NULL, language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS daily_activity(day TEXT NOT NULL, application TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(day,application));
             CREATE TABLE IF NOT EXISTS statistics(language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(language,application,model));
             """;
         cmd.ExecuteNonQuery();
@@ -96,6 +97,9 @@ public sealed class HistoryRepository
             cmd.CommandText = "INSERT INTO history(stamp,original,enhanced,duration,language,application,model) VALUES($stamp,$original,$enhanced,$duration,$language,$application,$model)"; cmd.ExecuteNonQuery();
         }
         cmd.CommandText = "INSERT INTO statistics VALUES($language,$application,$model,1,$duration,$words) ON CONFLICT(language,application,model) DO UPDATE SET dictations=dictations+1,duration=duration+$duration,words=words+$words";
+        cmd.ExecuteNonQuery();
+        cmd.CommandText="INSERT INTO daily_activity VALUES($day,$application,1,$duration,$words) ON CONFLICT(day,application) DO UPDATE SET dictations=dictations+1,duration=duration+$duration,words=words+$words";
+        cmd.Parameters.AddWithValue("$day",entry.Timestamp.LocalDateTime.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture));
         cmd.ExecuteNonQuery(); transaction.Commit();
         if(retentionDays>0)Prune(retentionDays);
     }
@@ -119,7 +123,15 @@ public sealed class HistoryRepository
     }
     public void Delete(long id) { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM history WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id); cmd.ExecuteNonQuery(); }
     public void ClearHistory() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA secure_delete=ON; DELETE FROM history; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"; cmd.ExecuteNonQuery(); }
-    public void ResetStatistics() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM statistics"; cmd.ExecuteNonQuery(); }
+    public void ResetStatistics() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM statistics; DELETE FROM daily_activity"; cmd.ExecuteNonQuery(); }
+    public IReadOnlyDictionary<DateOnly,long> DailyActivity()
+    {
+        using var db=Open();using var command=db.CreateCommand();
+        command.CommandText="SELECT day,SUM(dictations) FROM daily_activity GROUP BY day";
+        using var reader=command.ExecuteReader();var result=new Dictionary<DateOnly,long>();
+        while(reader.Read())result.Add(DateOnly.ParseExact(reader.GetString(0),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),reader.GetInt64(1));
+        return result;
+    }
     public IReadOnlyList<Statistic> Statistics()
     {
         using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT language,application,model,dictations,duration,words FROM statistics"; using var r = cmd.ExecuteReader(); var result = new List<Statistic>();

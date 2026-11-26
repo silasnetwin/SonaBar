@@ -12,3 +12,7 @@ The supplied screenshot depicts only the three pill states. A Home or Insights c
 
 All supplied SVGs use viewBox 0 0 48 22. Ten rectangles have width 2, radius 1 and x positions 2 + 4.5i. Idle heights are all 2 at y=10, white. Listening heights are 4,7,10,14,18,11,16,8,5,3 centered at y=11, white. Processing heights are 4,7,10,4,7,10,4,7,10,4 centered at y=11 in #A0A0A0. Capsule target is approximately 76 by 29 logical pixels. Later animation must use microphone levels and stop rendering when inactive.
 
+
+## Implemented desktop surfaces
+
+The initial native WPF desktop uses a 64-pixel rail, 36-pixel content margins, restrained 28-pixel headings, warm content surfaces and teal actions. Standard Windows title-bar behavior replaces fixed compact chrome. Home uses simple date-grouped text rows. Insights uses three lifetime metrics, a six-month activity calendar with full month labels and a per-application horizontal chart. Light and dark content renders were visually reviewed. Selected-page indication and populated-state refinement remain pending.
