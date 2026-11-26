@@ -39,8 +39,8 @@ public sealed partial class MainWindow
         {
             ("Home", "Overview", "\uE80F"), ("Insights", "Statistics", "\uE9D9"),
             ("Dictionary", "Custom Words", "\uE82D"), ("Snippets", "Snippets", "\uE8C8"),
-            ("Writing", "Writing", "\uE70F"), ("Files", "Files", "\uE8A5"),
-            ("Meetings", "Meetings", "\uE716"), ("Settings", "General", "\uE713")
+            ("Style", "Writing", "\uE70F"),
+            ("Notetaker", "Meetings", "\uE716"), ("Settings", "General", "\uE713")
         })
         {
             var button = Ui.Button("", () => Navigate(key));
@@ -60,55 +60,89 @@ public sealed partial class MainWindow
             AutomationProperties.SetName(button, label);
             items.Children.Add(button);
         }
-        var more = Ui.Button("…", () => { });
-        var menu = new ContextMenu();
-        var pin = new MenuItem { Header = "Keep SonaBar on top", IsCheckable = true, IsChecked = Topmost };
-        pin.Click += (_, _) => Topmost = pin.IsChecked;
-        menu.Items.Add(pin);
-        foreach (var destination in PageCatalog)
-        {
-            var item = new MenuItem { Header = destination.Label };
-            item.Click += (_, _) => Navigate(destination.Key); menu.Items.Add(item);
-        }
-        more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
-        more.Template=RailTemplate();more.Width=32;more.Height=32;more.ToolTip = "All pages"; AutomationProperties.SetName(more, "All pages");
-        items.Children.Add(more);
         var rail = new Border { Child = new ScrollViewer { Content = items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, BorderThickness = new Thickness(0) };
         rail.SetResourceReference(Border.BackgroundProperty, "Sidebar");
         rail.SetResourceReference(Border.BorderBrushProperty, "Border");
         return rail;
     }
 
+    private static readonly (string Label,string Key)[] SettingsDestinations=
+    [
+        ("General","General"),("Dictation","Dictation"),("Audio & feedback","Audio"),("Shortcuts","Shortcuts"),
+        ("Speech & writing models","Models"),("Languages","Languages"),("Applications","Applications"),
+        ("Privacy & history","Privacy"),("Performance","Advanced"),("Diagnostics","Debug"),
+        ("File transcription","Files"),("Saved history","History"),("About","About"),("Help","Help")
+    ];
+    private static bool InSettingsWorkspace(string page) => SettingsDestinations.Any(x=>x.Key==page);
+    private UIElement SettingsWorkspace(string selected,UIElement content)
+    {
+        var grid=new Grid();grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(176)});grid.ColumnDefinitions.Add(new ColumnDefinition());
+        var navigation=new StackPanel{Margin=new Thickness(0,0,16,0)};
+        foreach(var destination in SettingsDestinations)
+        {
+            var button=Ui.Button(destination.Label,()=>Navigate(destination.Key));
+            button.Template=RailTemplate();button.HorizontalAlignment=HorizontalAlignment.Stretch;button.Height=32;
+            button.Margin=new Thickness(0,2,0,2);button.FontSize=12;button.ToolTip=destination.Label;
+            button.SetResourceReference(Control.BackgroundProperty,destination.Key==selected?"SurfaceSelected":"Surface");
+            navigation.Children.Add(button);
+        }
+        grid.Children.Add(navigation);Grid.SetColumn(content,1);grid.Children.Add(content);return grid;
+    }
+
     private UIElement DesktopHome()
     {
-        var history = new StackPanel();
-        void Refresh(string query)
+        var totals=c.History.Statistics().Where(x=>x.Application!="Meeting").ToArray();
+        var words=totals.Sum(x=>x.Words);var seconds=totals.Sum(x=>x.Duration);
+        var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition());columns.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(240)});
+        var main=new StackPanel{Margin=new Thickness(0,0,24,0)};
+        main.Children.Add(Ui.Text(DateTime.Now.Hour<12?"Good morning.":DateTime.Now.Hour<18?"Good afternoon.":"Good evening.",24));
+        var keycap=new Border{CornerRadius=new CornerRadius(6),Padding=new Thickness(10,6,10,6),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,20),Child=Ui.Text(c.Settings.PlainHotkey.ToString(),13)};
+        keycap.SetResourceReference(Border.BackgroundProperty,"Card");main.Children.Add(keycap);
+        main.Children.Add(Ui.Row(Ui.Button("Start dictation",DictationAction),Ui.Button("Privacy settings",()=>Navigate("Privacy"))));
+        var search=new TextBox{Height=34,MinHeight=34,MaxWidth=320,HorizontalAlignment=HorizontalAlignment.Left,Width=280,Margin=new Thickness(0,12,0,12),ToolTip="Search retained dictations"};
+        AutomationProperties.SetName(search,"Search dictation history");
+        search.Visibility=c.Settings.StoreHistory?Visibility.Visible:Visibility.Collapsed;
+        var history=new StackPanel();
+        void Refresh()
         {
             history.Children.Clear();
-            var entries = c.History.Search(query);
-            if (entries.Count == 0) history.Children.Add(Ui.Text(c.Settings.StoreHistory ? "Your saved dictations will appear here." : "History is off. Enable it in Privacy to keep your dictations.", 14, true));
-            foreach (var group in entries.GroupBy(entry => entry.Timestamp.LocalDateTime.Date))
+            if(!c.Settings.StoreHistory)
             {
-                var date = Ui.Text(group.Key == DateTime.Today ? "Today" : group.Key.ToString("dddd, d MMMM"), 14, true);
-                date.Margin = new Thickness(0, 24, 0, 12); history.Children.Add(date);
-                foreach (var entry in group)
+                var note=Ui.Stack(Ui.Text("Your words can stay transient.",18),Ui.Text("Transcript history is off. Usage counts are saved without retaining your dictated text.",13,true),
+                    Ui.Button("Enable history…",()=>{if(Confirm("Save future dictation transcripts locally on this PC?")){c.Settings.StoreHistory=true;c.SaveSettings();Navigate("Overview");}}));
+                history.Children.Add(InsightCard(note));
+            }
+            var entries=c.History.Search(search.Text);
+            if(entries.Count==0&&c.Settings.StoreHistory)history.Children.Add(InsightCard(Ui.Stack(Ui.Text("Ready for your first saved dictation",18),Ui.Text("Use your shortcut in a text field. Your retained dictations will appear here.",13,true))));
+            foreach(var group in entries.GroupBy(x=>x.Timestamp.LocalDateTime.Date))
+            {
+                var label=Ui.Text(group.Key==DateTime.Today?"Today":group.Key.ToString("dddd, d MMMM"),13,true);label.Margin=new Thickness(0,20,0,8);history.Children.Add(label);
+                foreach(var entry in group)
                 {
-                    var copy = Ui.Button("Copy", () => c.Clipboard.SetText(string.IsNullOrEmpty(entry.Enhanced) ? entry.Original : entry.Enhanced));
-                    var delete = Ui.Button("Delete", () => { if (Confirm("Delete this dictation?")) { c.History.Delete(entry.Id); Refresh(query); } });
-                    history.Children.Add(Ui.Stack(Ui.Text(entry.Timestamp.LocalDateTime.ToString("HH:mm") + "  ·  " + entry.Application, 12, true), Ui.Text(string.IsNullOrEmpty(entry.Enhanced) ? entry.Original : entry.Enhanced, 15), Ui.Row(copy, delete)));
+                    var content=string.IsNullOrEmpty(entry.Enhanced)?entry.Original:entry.Enhanced;
+                    history.Children.Add(InsightCard(Ui.Stack(Ui.Text(entry.Timestamp.LocalDateTime.ToString("HH:mm")+" · "+ApplicationLabel(entry.Application),12,true),
+                        Ui.Text(content,14),Ui.Row(Ui.Button("Copy",()=>c.Clipboard.SetText(content)),Ui.Button("Delete",()=>{if(Confirm("Delete this dictation?")){c.History.Delete(entry.Id);Refresh();}})))));
                 }
             }
         }
-        var title = Ui.Text(DateTime.Now.Hour < 12 ? "Good morning." : DateTime.Now.Hour < 18 ? "Good afternoon." : "Good evening.", 28);
-        title.FontWeight = FontWeights.SemiBold;
-        var search = new TextBox { Margin = new Thickness(0, 24, 0, 0), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 280 };
-        AutomationProperties.SetName(search, "Search dictation history");
-        search.ToolTip = "Search dictation history"; search.TextChanged += (_, _) => Refresh(search.Text);
-        Refresh("");
-        return Ui.Stack(title, Ui.Text("Dictate with " + c.Settings.PlainHotkey, 16, true),
-            Ui.Button("Start dictation",DictationAction), Ui.Text("Search history", 13, true), search, history);
+        search.TextChanged+=(_,_)=>Refresh();Refresh();
+        main.Children.Add(Ui.Text("Dictation history",16));
+        if(c.Settings.StoreHistory)main.Children.Add(Ui.Text("Search saved dictations",12,true));
+        main.Children.Add(search);main.Children.Add(history);columns.Children.Add(main);
+        var days=c.History.DailyActivity(false);var today=DateOnly.FromDateTime(DateTime.Today);var streak=0;var day=days.GetValueOrDefault(today)>0?today:today.AddDays(-1);
+        while(days.GetValueOrDefault(day)>0){streak++;day=day.AddDays(-1);}
+        var side=Ui.Stack(InsightCard(Ui.Stack(Ui.Text(words.ToString("N0"),26),Ui.Text("Words dictated",13,true))),
+            InsightCard(Ui.Stack(Ui.Text((seconds>0?words/(seconds/60):0).ToString("N0"),26),Ui.Text("Words per minute",13,true))),
+            InsightCard(Ui.Stack(Ui.Text(streak+" day streak",18),Ui.Text(c.SpeechModelName,13,true),Ui.Text(c.PresenceLabel,12,true))));
+        foreach(FrameworkElement card in side.Children)card.Margin=new Thickness(0,0,0,16);
+        Grid.SetColumn(side,1);columns.Children.Add(side);return columns;
     }
-
+    private static string ApplicationLabel(string executable) => executable.ToLowerInvariant() switch
+    {
+        "chrome.exe"=>"Google Chrome","notepad.exe"=>"Notepad","searchhost.exe"=>"Windows Search",
+        "chatgpt.exe"=>"ChatGPT","code.exe"=>"Visual Studio Code","msedge.exe"=>"Microsoft Edge","meeting"=>"Meetings",
+        _=>System.IO.Path.GetFileNameWithoutExtension(executable)
+    };
 
     private static UIElement HeatLegend()
     {
@@ -134,14 +168,14 @@ public sealed partial class MainWindow
     }
     private UIElement InsightBody(bool voice)
     {
-        var totals=c.History.Statistics();var words=totals.Sum(x=>x.Words);var seconds=totals.Sum(x=>x.Duration);var count=totals.Sum(x=>x.Dictations);
+        var totals=c.History.Statistics().Where(x=>x.Application!="Meeting").ToArray();var words=totals.Sum(x=>x.Words);var seconds=totals.Sum(x=>x.Duration);var count=totals.Sum(x=>x.Dictations);
         var metrics=new UniformGrid{Columns=3,Margin=new Thickness(0,0,0,16)};
         var values=voice?new[]{((seconds>0?words/(seconds/60):0).ToString("N0"),"Words per minute"),((count>0?seconds/count:0).ToString("N0")+" s","Average dictation"),(count.ToString("N0"),"Dictations")}
             :new[]{((seconds>0?words/(seconds/60):0).ToString("N0"),"Words per minute"),(c.History.TextImprovements().ToString("N0"),"Text improvements"),(words.ToString("N0"),"Words dictated")};
-        foreach(var (value,label) in values){var number=Ui.Text(value,24);number.Margin=new Thickness(0,0,0,8);var card=InsightCard(Ui.Stack(number,Ui.Text(label,13,true)));card.Margin=new Thickness(0,0,8,0);metrics.Children.Add(card);}
+        foreach(var (value,label) in values){var number=Ui.Text(value,24);number.Margin=new Thickness(0,0,0,8);var card=InsightCard(Ui.Stack(number,Ui.Text(label,13,true)));card.Margin=new Thickness(0,0,8,0);if(label=="Text improvements")card.ToolTip="Outputs changed by text processing. Legacy totals include meeting and file transcription improvements.";metrics.Children.Add(card);}
         var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition());columns.ColumnDefinitions.Add(new ColumnDefinition());
         var usage=new StackPanel();usage.Children.Add(Ui.Text(voice?"Your languages":"Desktop usage",16));
-        var groups=totals.GroupBy(x=>voice?x.Language:x.Application).Select(g=>(Name:g.Key,Words:g.Sum(x=>x.Words))).OrderByDescending(x=>x.Words).ToArray();
+        var groups=totals.GroupBy(x=>voice?x.Language:x.Application).Select(g=>(Name:voice?g.Key:ApplicationLabel(g.Key),Words:g.Sum(x=>x.Words))).OrderByDescending(x=>x.Words).ToArray();
         foreach(var group in groups.Length>0?groups:voice?Array.Empty<(string,long)>():new[]{("AI prompts",0L),("Documents",0L),("Messages",0L),("Other tasks",0L)})
         {
             var percent=words>0?100d*group.Item2/words:0;
@@ -152,7 +186,7 @@ public sealed partial class MainWindow
         }
         if(words==0)usage.Children.Add(Ui.Text("Start dictating to see your activity.",13,true));
         var left=InsightCard(usage);left.Margin=new Thickness(0,0,8,0);left.MinHeight=340;columns.Children.Add(left);
-        var activity=c.History.DailyActivity();var today=DateOnly.FromDateTime(DateTime.Today);
+        var activity=c.History.DailyActivity(false);var today=DateOnly.FromDateTime(DateTime.Today);
         var longest=0;var run=0;DateOnly? previous=null;
         foreach(var date in activity.Where(x=>x.Value>0).Select(x=>x.Key).Order()){run=previous.HasValue&&date==previous.Value.AddDays(1)?run+1:1;longest=Math.Max(longest,run);previous=date;}
         var current=0;var cursor=activity.GetValueOrDefault(today)>0?today:today.AddDays(-1);

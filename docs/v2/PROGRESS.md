@@ -122,3 +122,29 @@ Build commands
 Package SHA-256
 SonaBar-2-Polish-Portable-x64.zip 7FDDD035369DC6A70ACFC34D575CF60EADD97C686F08D0CD03A812F170A15969
 SonaBar-2-Polish-Setup-x64.exe 8EC7DCF1990D31A026E095155FB4F0F05BF1B66398D2BBEFF8A95EE8480BAFD2
+
+## Quality checkpoint — 26 November 2026
+
+Continued from 0e9f081 on sonabar-v2. Preserved WPF, the working insertion backend, Parakeet selection and existing model files. Read and applied BAWA, Microsoft Windows design guidance, Astryx semantic design guidance and REA's authorized-analysis boundary. Existing Wispr observations were reused.
+
+Implemented a compact Settings workspace in place of the duplicate oversized overflow popup and giant General navigation cards. File transcription, saved history and other technical destinations remain reachable. The former on-top action is now a session-only setting in General. Home has history and metric columns, a shortcut keycap, real aggregate values and a retention-disabled empty state with an explicit confirmation before enabling future transcript storage. New graphite tokens remove green/blue-gray large surfaces while retaining the light theme and native frame behavior.
+
+Excluded Meeting events from Home/Insights dictation aggregates and daily streaks. Existing combined improvement totals disclose their scope in a tooltip. Made reset transactional. Assumed clipboard delivery no longer increments successful statistics. Bounded queued UIA work and made failed provider calls return unavailable so fallback can proceed. Removed editable-field names from new insertion logs. No transcript, clipboard or model data was exported.
+
+Final full Release regression suite passes 268/268, with no skipped tests and no weakened assertions. Two new tests cover persisted Meeting exclusion/reset and UIA failure recovery. Published self-contained win-x64 development outputs with trimming disabled. All twenty existing destinations render. Captured nineteen destinations in both themes plus three smaller-window layouts. Real personal-build Home/Insights captures confirm the selected Parakeet engine and real counts. Empty-store smoke screenshots show default test settings and must not be confused with the personal engine configuration.
+
+The approved two-second local microphone test produced 39 callbacks and a peak level of 0.42523196. Capture stopped and test WAVs were deleted without transcription or insertion. One focus probe was inconclusive due to a foreground change. A subsequent overlay-only sample retained foreground focus. Physical Caps Lock/Escape and the complete insertion matrix remain manual follow-ups. Prior user-confirmed ChatGPT delivery is preserved historical evidence, not a new claim of complete verification.
+
+A quiet 30.10-second sample of the packaged application recorded no recording starts, 0.316% total-capacity CPU and 904–912 MiB Windows working set after Parakeet had loaded. Idle CPU met the initial <1% target in this sample. Working set remains a model-lifecycle concern. A prior sample overlapped recording attempts and is not classified as idle. A two-second post-capture smoke sample measured 1.66% CPU, which also misses the target for that brief interval. Active inference CPU/RAM/VRAM, fresh natural-speech WER and end-to-end insertion latency were not remeasured. No invented performance claims or new model benchmarks.
+
+Quality outputs are dist/SonaBar-2-Quality/SonaBar.App.exe, dist/SonaBar-2-Quality-Portable-x64.zip and dist/SonaBar-2-Quality-Setup-x64.exe. Packaging reuses existing native/runtime dependencies and licenses without including model weights. The original installation is preserved. The separate development build was launched. Executable and managed app hashes are compared against ZIP entries. The installer is unsigned. Payload validation does not establish clean-machine install/uninstall success.
+
+This is a coherent tested checkpoint, not completion of the full ultimate-quality request. QUALITY_AUDIT.md prioritizes remaining functionality, UI coverage, lifecycle and physical tests. QUALITY_BUILD.md gives launch/testing instructions. MCP_ROADMAP.md documents future sanitized read-only tools without adding a server, listener or unused abstraction. Full Settings categorization, Scratchpad/Transforms, complete dictionary/snippet UX, installed-app icons, popup/dialog themes, long-session memory and mixed-DPI testing remain open.
+
+Final package verification
+- Parakeet native reference-audio integration smoke passed with CPU and automatic language, using existing installed weights. This is a packaging/integration check, not a new German/English benchmark or latency measurement.
+- Installer embedded payload verification exited 0 and checked 15,701 entries. The first verifier invocation had a quoting error and opened the setup window. It was closed without installation, then verification was rerun with structured process arguments.
+- Final portable SHA-256: E5E6E68345072E38B45026E572A3FA0EF3A2366FB8C2E237AC777187240580B1
+- Final installer SHA-256: A5BDFDCEC6787586BB68DDBD2DE62B94688E21E15DF8EA64FE6CBCA33B09D8DE
+- Final app DLL SHA-256: 86064A64AEE090C5614DC30F186D365328F6FD5D764B3AD20F667D42E6D088CD. ZIP entry matches the launched folder.
+- Final personal-build screenshots were refreshed after restoring the on-top action. The app is responsive and open on Home. Its Light setting, Parakeet model and disabled transcript retention were preserved.

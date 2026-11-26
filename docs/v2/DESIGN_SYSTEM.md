@@ -1,12 +1,12 @@
 # SonaBar 2.0 design direction
 
-Foundation specification only. Implementation and visual acceptance remain in later phases.
+Living specification. Implemented checkpoints and outstanding visual coverage are recorded below and in QUALITY_AUDIT.md.
 
 BAWA and Microsoft native Windows guidance govern control semantics, keyboard access, focus visibility, DPI and title-bar behavior. Astryx supplies applicable principles for semantic tokens, consistent type hierarchy and repeated spacing. Its web components are outside the native presentation implementation.
 
 Light semantic surfaces start at window #F1F0EB, content #FAFAF8, secondary surface #F1F0EB, primary text #202020, secondary text #666666, border #E5E3DB and accent #287B76. Validate contrast on actual controls. Use semantic resource names across controls, theme resources in WinUI, and native accessible names. Dark theme requires warm graphite surfaces and muted teal, with independent contrast testing. Use Segoe UI Variable or Segoe UI, a consistent type ramp, and a four-pixel spacing grid.
 
-The supplied screenshot depicts only the three pill states. A Home or Insights concept was absent from the supplied files. Preserve the original logo and use a slim collapsible navigation rail with native keyboard navigation.
+The initial references depicted the pill states. Later supplied Insights concepts govern the three metric cards, side-by-side activity and application charts, slim rail and restrained footer. Preserve the original logo and native keyboard navigation.
 
 ## Exact waveform references
 
@@ -26,3 +26,11 @@ Use a 48-pixel rail, 32-pixel borderless icon targets with 8-pixel gaps, rounded
 Compact overlay has a black window background, zero WPF outline and DWM border suppression. Region-based capsule clipping owns the outer shape. Reveal uses opacity only, avoiding translated light edges. Waveforms retain a 30 Hz cap and blend listening-to-processing geometry over 180 ms.
 
 Legacy utility/settings cards now use Card surfaces, zero outline and 20/16-pixel padding. Contextual Save settings appears in relevant page headers. The global footer remains a small engine/model status.
+
+## Neutral graphite quality checkpoint
+
+Dark window and rail #141416, content #1C1C1F, cards #252528, hover #2C2C30, selected/border #303035, primary text #F4F4F5, secondary #A1A1AA, muted #85858D and accent #73B9B0. Matching dynamic resources cover existing themed controls. Native caption behavior is preserved. Windows may use its own inactive caption rendering.
+
+Home uses a flexible history column, 24-pixel gutter and 240-pixel metric column. Search appears only when retention is enabled. The empty state explains count-only persistence and requires confirmation before enabling future history. Settings uses a 176-pixel local navigation column and the existing page-level scroll context. The rail no longer duplicates every destination in a popup.
+
+Actual captures cover both themes and 760 × 640 layouts. Complete menu/dialog, mixed-DPI and lower-section interaction acceptance remains open. Do not treat smoke capture as proof that every action works.

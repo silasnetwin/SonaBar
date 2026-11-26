@@ -953,7 +953,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                                 target=target with { Selection=range };
                             }
                         }
-                        diagnostic?.Invoke("selection=expected_reacquired;name="+ElementIdentity(fresh).Name);
+                        diagnostic?.Invoke("selection=expected_reacquired");
                     }
                 }
             }
@@ -1042,7 +1042,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 try { resolved.Element!.SetFocus(); }
                 catch (InvalidOperationException error) { diagnostic?.Invoke("focus=selection_reacquire_set_focus_failed;exception="+error.GetType().Name); }
                 catch (ElementNotAvailableException error) { diagnostic?.Invoke("focus=selection_reacquire_set_focus_failed;exception="+error.GetType().Name); }
-                diagnostic?.Invoke("focus=selection_reacquired;name="+ElementIdentity(fresh).Name);
+                diagnostic?.Invoke("focus=selection_reacquired");
             }
             else diagnostic?.Invoke("focus=selection_reacquire_missing");
         }
@@ -1064,7 +1064,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 var fresh=FindTargetElement(resolved);
                 if(fresh is not null&&!Automation.Compare(fresh,resolved.Element))
                 {
-                    diagnostic?.Invoke("focus=reacquired;name="+ElementIdentity(fresh).Name);
+                    diagnostic?.Invoke("focus=reacquired");
                     resolved=WithElement(resolved,fresh);
                     try { resolved.Element!.SetFocus(); }
                     catch (InvalidOperationException error) { diagnostic?.Invoke("focus=reacquire_set_focus_failed;exception="+error.GetType().Name); }
@@ -1100,7 +1100,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         try { password=focused?.Current.IsPassword??true; }
         catch(ElementNotAvailableException) { }
         catch(InvalidOperationException) { }
-        diagnostic?.Invoke($"focus=element;matches_target={matches};password={password};target={targetIdentity.Type};name={targetIdentity.Name};focused={focusedIdentity.Type};name={focusedIdentity.Name};class={focusedIdentity.Class}");
+        diagnostic?.Invoke($"focus=element;matches_target={matches};password={password};target={targetIdentity.Type};focused={focusedIdentity.Type};class={focusedIdentity.Class}");
         if(focused is null||password||!matches)throw new InvalidOperationException("The original text field could not be restored safely. Your text is available in SonaBar.");
         return resolved;
     }
@@ -1138,7 +1138,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                     try { target.Element!.SetFocus(); }
                     catch(InvalidOperationException error) { diagnostic?.Invoke("focus=final_reacquire_set_focus_failed;exception="+error.GetType().Name); }
                     catch(ElementNotAvailableException error) { diagnostic?.Invoke("focus=final_reacquire_set_focus_failed;exception="+error.GetType().Name); }
-                    diagnostic?.Invoke("focus=final_reacquired;name="+ElementIdentity(fresh).Name);
+                    diagnostic?.Invoke("focus=final_reacquired");
                 }
             }
             if(restoreCaret&&attempt==0)await RestoreCaretFocusAsync(target,diagnostic);

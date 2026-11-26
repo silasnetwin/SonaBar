@@ -317,7 +317,7 @@ public static class WindowIntegration
             DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref mode, sizeof(int));
             var caption = captionColor;
             DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
-            var border = dark ? 0x002A2F37 : 0x00DFE3E9;
+            var border = dark ? 0x00353030 : 0x00DBE3E5;
             DwmSetWindowAttribute(handle, DwmwaBorderColor, ref border, sizeof(int));
             // Windows 11 rounds window corners itself; older systems simply ignore the request.
             var corners = 2;

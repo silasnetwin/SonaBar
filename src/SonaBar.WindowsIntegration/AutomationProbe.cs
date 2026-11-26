@@ -11,7 +11,7 @@ namespace SonaBar.WindowsIntegration;
 /// </summary>
 public sealed class AutomationProbe : IDisposable
 {
-    private readonly BlockingCollection<Action> queue = new(new ConcurrentQueue<Action>());
+    private readonly BlockingCollection<Action> queue = new(new ConcurrentQueue<Action>(),1);
     private readonly object gate = new();
     private Thread? worker;
     private volatile bool disposed;
@@ -32,11 +32,11 @@ public sealed class AutomationProbe : IDisposable
         var completion = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            queue.Add(() =>
+            if(!queue.TryAdd(() =>
             {
                 try { completion.TrySetResult(work()); }
-                catch (Exception error) { completion.TrySetException(error); }
-            });
+                catch (Exception) { completion.TrySetResult(null); }
+            }))return null;
         }
         catch (ObjectDisposedException) { return null; }
         catch (InvalidOperationException) { return null; }

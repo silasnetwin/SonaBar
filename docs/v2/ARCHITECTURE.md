@@ -15,6 +15,12 @@ WinUI adoption remains conditional on measured startup, working set and integrat
 
 ## Desktop milestone
 
-MainWindow retains its existing controller and destination methods. DesktopPages supplies a native WPF navigation rail and two new views. Native window chrome provides resize, maximize, minimize and close. The All pages menu preserves secondary tools.
+MainWindow retains its existing controller and destination methods. DesktopPages supplies a native WPF navigation rail and Home/Insights views. Native window chrome provides resize, maximize, minimize and close. Secondary tools are now reachable through the Settings workspace. The duplicate All pages popup has been removed.
 
 HistoryRepository creates daily_activity additively with a day/application key. Each Add transaction updates lifetime and daily counts alongside optional history. Date keys use the event's local date. ResetStatistics clears both tables. This stores counts and application identifiers, without transcription text in daily_activity. Historical aggregate backfill is intentionally unavailable because the old statistics schema has no dates.
+
+The quality checkpoint adds optional Meeting exclusion to DailyActivity, preserving its default aggregate contract. Home/Insights use dictation-scoped activity. ResetStatistics is transactional across daily, lifetime and improvement aggregates. Assumed clipboard deliveries no longer persist as successful events. No destructive schema change was introduced.
+
+AutomationProbe has one pending queue slot. Provider exceptions return unavailable so existing fallbacks can proceed. Unresponsive COM calls still use the existing abandoned-worker strategy, which needs further lifecycle hardening. New insertion diagnostic messages omit editable-field names without changing target identity checks.
+
+MCP_ROADMAP.md describes a future opt-in, read-only diagnostic adapter. No MCP abstraction, server or listening port was added.

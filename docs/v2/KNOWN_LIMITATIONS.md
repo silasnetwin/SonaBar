@@ -1,5 +1,17 @@
 # Known limitations
 
+## Current quality checkpoint — 26 November 2026
+
+The ultimate-quality pass is incomplete. See QUALITY_AUDIT.md for the prioritized remaining work. Home, Settings navigation and neutral graphite tokens are implemented. All 268 regression tests pass. Full-window light/dark captures exist. Current Settings is a compact wrapper around existing functional pages, not the complete twelve-category redesign. Scratchpad, a separate Transforms destination, installed-app icons, complete dictionary/snippet editing UX, expanded popup/dialog theme coverage and mixed-DPI verification remain open.
+
+A real approved two-second microphone test drove the pill and cleaned its audio. One foreground sample changed and was inconclusive. A later overlay-only sample retained focus. Physical shortcut and complete cross-application insertion checks have not been repeated in this pass. Prior user-confirmed ChatGPT success remains historical evidence.
+
+The packaged application measured 0.316% total-capacity CPU and 904–912 MiB working set over 30 seconds with no recording starts. This is a single warm-session idle sample, not a sustained soak test. Active inference resource usage, VRAM and fresh end-to-end insertion latency are not verified by this sample. The high retained working set needs model-lifecycle follow-up.
+
+Native/runtime dependencies are reused from the prior development package. This is an unsigned side-by-side development build. Installer payload verification is distinct from an actual clean-machine install/uninstall test. Original installation and model selection are preserved.
+
+Earlier entries below describe historical checkpoint limitations and may have been superseded.
+
 Phase A remains partial. Wispr has no targetable main window in the current computer-use inventory. Full native source rebuild, human speech accuracy corpus, Qwen measurement, Nemotron integration feasibility and resource profiling remain open.
 
 Benchmarks use installed native runtime DLLs with current managed source. Their native provenance has not been established against a fresh source build. Audio is synthetic Microsoft desktop TTS, with one German and one English sentence. CPU and working set measurements cover the benchmark process only. Model initialization can benefit from OS cache. Reported transcript duration differs between adapters and must not be used as input file duration.

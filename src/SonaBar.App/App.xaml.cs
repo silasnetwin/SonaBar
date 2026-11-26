@@ -131,7 +131,7 @@ public partial class App : Application
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Audio","Files","Meetings","Privacy"})
+                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);await Task.Delay(200);window.UpdateLayout();
                     WindowCapture.Save(window,Path.Combine(shots,theme+"-"+destination+".png"));
@@ -187,7 +187,7 @@ public partial class App : Application
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Audio","Files","Meetings","Privacy"})
+                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
@@ -195,6 +195,12 @@ public partial class App : Application
                     await Task.Delay(180);
                     WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-"+destination+"-"+theme+".png"));
                 }
+            }
+            window.Width=760;window.Height=640;
+            foreach(var destination in new[]{"Overview","Statistics","General"})
+            {
+                window.Navigate(destination);await Task.Delay(150);window.UpdateLayout();
+                WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"small-"+destination+".png"));
             }
             var focusBeforePill=WindowCapture.GetForegroundWindow();
             overlay.ShowPreparing();

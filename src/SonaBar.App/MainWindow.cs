@@ -42,7 +42,7 @@ public sealed partial class MainWindow : ThemedWindow
     private Button? homeCopy;
     private Button? homePrimary;
     private bool selectingPage;
-    // The desktop rail and All pages menu share the existing destinations.
+    // Shared destination names preserve existing links and tray actions.
     private static readonly (string Label,string Key)[] PageCatalog =
     [
         ("Home","Overview"),
@@ -326,7 +326,7 @@ public sealed partial class MainWindow : ThemedWindow
         currentPage=name;
         if(pageSettingsSave is not null)pageSettingsSave.Visibility=IsSettingsPage(name)?Visibility.Visible:Visibility.Collapsed;
         foreach(var (key,button) in railButtons)
-        {button.SetResourceReference(Control.BackgroundProperty,key==name?"Border":"WindowBackground");}
+        {button.SetResourceReference(Control.BackgroundProperty,(key==name||(key=="General"&&InSettingsWorkspace(name)))?"SurfaceSelected":"WindowBackground");}
         var label=PageLabelFor(name);
         if(pageChoice.SelectedItem is not string selected||selected!=label)
         {
@@ -366,10 +366,11 @@ public sealed partial class MainWindow : ThemedWindow
             "Meetings"=>"Capture conversations and keep the important parts.",
             _=>"Set up your private writing workspace."
         };
-        page.Content = name switch
+        UIElement destination = name switch
         {
             "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
+        page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;
         pageScroll.ScrollToTop();
         UpdateFooter();
     }
@@ -550,25 +551,10 @@ public sealed partial class MainWindow : ThemedWindow
         var appearance=Ui.Choice(new[]{"System","Light","Dark"},c.Settings.Theme,x=> { c.Settings.Theme=x; Theme.Apply(x); });
         var startup=Ui.Check("",c.Settings.LaunchAtLogin,x=>c.Settings.LaunchAtLogin=x);
         var updates=Ui.Check("",c.Settings.AutomaticUpdates,x=>c.Settings.AutomaticUpdates=x);
-        Button Destination(string title,string detail,string pageName)
-        {
-            var button=Ui.Button("",()=>Navigate(pageName));button.Content=Ui.Stack(Ui.Text(title+"  ›",15),Ui.Text(detail,12,true));button.HorizontalContentAlignment=HorizontalAlignment.Left;button.HorizontalAlignment=HorizontalAlignment.Stretch;button.MinWidth=220;button.MinHeight=78;button.Margin=new Thickness(0,0,10,10);return button;
-        }
-        var shortcuts=new System.Windows.Controls.Primitives.UniformGrid{Columns=1,Margin=new Thickness(0,2,0,4)};
-        foreach(var item in new[]
-        {
-            ("Dictation","Language, formatting and voice controls.","Dictation"),
-            ("Audio & feedback","Microphone, feedback sounds and ducking.","Audio"),
-            ("Shortcuts","Global keys and push-to-talk.","Shortcuts"),
-            ("Models","Speech and writing engines.","Models"),
-            ("Writing","Local rewrite and translation.","Writing"),
-            ("Custom words","Names and recurring corrections.","Custom Words"),
-            ("Snippets","Reusable text for spoken or typed phrases.","Snippets"),
-            ("Applications","Insertion behavior for each app.","Applications"),
-            ("Privacy","History and local data controls.","Privacy"),
-            ("Advanced","Processing, hardware and diagnostics.","Advanced")
-        })shortcuts.Children.Add(Destination(item.Item1,item.Item2,item.Item3));
-        return Ui.Stack(Ui.Card(Ui.Text("Appearance & startup",18),Ui.SettingRow("Appearance","Match Windows or choose a fixed theme.",appearance),Ui.SettingRow("Start with Windows","Keep SonaBar available from the system tray.",startup),Ui.SettingRow("Automatic updates","Download verified releases quietly and install them when SonaBar closes.",updates)),Ui.Text("TOOLS & SETTINGS",11,true),shortcuts,Ui.Row(Ui.Button("About SonaBar",()=>Navigate("About")),Ui.Button("Help",()=>Navigate("Help"))));
+        return Ui.Stack(Ui.Card(Ui.Text("Appearance & startup",18),Ui.SettingRow("Appearance","Follow Windows or choose a theme.",appearance),
+            Ui.SettingRow("Keep window on top","For this window session.",Ui.Check("",Topmost,x=>Topmost=x)),
+            Ui.SettingRow("Start with Windows","Keep SonaBar available from the tray.",startup),
+            Ui.SettingRow("Automatic updates","Check for verified releases.",updates)));
     }
     private List<LanguageChoice> LanguageChoices()
     {

@@ -45,3 +45,11 @@ Isolated smoke process after overlay dismissal, no model loaded, measured 0.163%
 Provisional engine candidate is Parakeet TDT v3, based on synthetic German/English measurements and the natural English reference. Representative natural German and complete insertion latency still gate a production default change.
 
 Nemotron's official card describes native NeMo-Speech.cpp integration and OpenMDW-1.1 licensing. The pinned NeMo-Speech.cpp README lists Nemotron 3.5 ASR Streaming support alongside Parakeet. This is a plausible path through the existing native runtime. SonaBar's current adapter uses whole-file recognition, so it needs streaming C ABI lifecycle integration and verified model catalog entries before a fair local comparison. Nemotron has not been downloaded or benchmarked. No comparative speed or accuracy conclusion is established. [Official card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)
+
+## Quality checkpoint resource sample — 26 November 2026
+
+No new speech-model benchmark was run. Parakeet remains selected in the personal development configuration. Existing comparative results above remain unchanged.
+
+The actual packaged development app, with its main window open and a previously loaded Parakeet session, was sampled for 30.0966 seconds. CPU delta divided by wall time and 24 logical processors was 0.3158% of total system capacity. Six working-set samples ranged from 947,511,296 to 955,863,040 bytes (903.6–911.6 MiB). Diagnostic timestamps showed zero recording starts in the interval. The raw record is artifacts/v2/quality-quiet-resources.json. This meets the idle CPU target for one interval. It does not establish a soak-test result or minimal retained memory.
+
+An earlier 30-second sample overlapped recording attempts and is excluded from idle conclusions. The isolated smoke process also measured 1.6602% CPU over two seconds immediately after UI/pill capture, above the <1% target for that short interval. These scopes are different and must not be averaged together. Active inference resources, dedicated VRAM and new insertion latency remain unmeasured in this pass.

@@ -128,17 +128,23 @@ public sealed class HistoryRepository
     }
     public void Delete(long id) { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM history WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id); cmd.ExecuteNonQuery(); }
     public void ClearHistory() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA secure_delete=ON; DELETE FROM history; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"; cmd.ExecuteNonQuery(); }
-    public void ResetStatistics() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM statistics; DELETE FROM daily_activity; UPDATE improvement_totals SET count=0"; cmd.ExecuteNonQuery(); }
+    public void ResetStatistics()
+    {
+        using var db=Open();using var transaction=db.BeginTransaction();using var command=db.CreateCommand();
+        command.Transaction=transaction;command.CommandText="DELETE FROM statistics; DELETE FROM daily_activity; UPDATE improvement_totals SET count=0";
+        command.ExecuteNonQuery();transaction.Commit();
+    }
     public long TextImprovements()
     {
         using var db=Open();using var command=db.CreateCommand();
         command.CommandText="SELECT count FROM improvement_totals WHERE id=1";
         return Convert.ToInt64(command.ExecuteScalar());
     }
-    public IReadOnlyDictionary<DateOnly,long> DailyActivity()
+    public IReadOnlyDictionary<DateOnly,long> DailyActivity(bool includeMeetings=true)
     {
         using var db=Open();using var command=db.CreateCommand();
-        command.CommandText="SELECT day,SUM(dictations) FROM daily_activity GROUP BY day";
+        command.CommandText="SELECT day,SUM(dictations) FROM daily_activity WHERE ($include=1 OR application<>'Meeting') GROUP BY day";
+        command.Parameters.AddWithValue("$include",includeMeetings?1:0);
         using var reader=command.ExecuteReader();var result=new Dictionary<DateOnly,long>();
         while(reader.Read())result.Add(DateOnly.ParseExact(reader.GetString(0),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),reader.GetInt64(1));
         return result;

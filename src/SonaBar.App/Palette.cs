@@ -6,7 +6,7 @@ namespace SonaBar.App;
 /// <summary>
 /// The complete colour system of the application. Every surface, text and status colour is
 /// defined here once; the styles only refer to these keys. Dark anthracite surfaces with a
-/// restrained blue accent are the default, a light variant is available for bright rooms.
+/// restrained teal accent are the default, a light variant is available for bright rooms.
 /// </summary>
 public sealed record Palette(
     string AppBackground,
@@ -45,42 +45,42 @@ public sealed record Palette(
     string OverlayAccent,
     string OverlayError)
 {
-    /// <summary>The dark theme. Deep anthracite with a single restrained blue accent.</summary>
+    /// <summary>The dark theme. Neutral graphite with a single restrained teal accent.</summary>
     public static Palette Dark { get; } = new(
-        AppBackground: "#20211F",
-        WindowBackground: "#20211F",
-        Surface: "#242522",
-        SurfaceElevated: "#2B2D29",
-        BackgroundElevated: "#2B2D29",
-        Card: "#2B2D29",
-        Sidebar: "#1C1E1B",
-        SurfaceHover: "#232830",
-        Hover: "#232830",
-        SurfacePressed: "#2A3038",
-        SurfaceSelected: "#1E2A40",
-        Border: "#2A2F37",
-        Line: "#2A2F37",
-        BorderStrong: "#3C434E",
-        TextPrimary: "#E9ECF2",
-        Ink: "#E9ECF2",
-        TextSecondary: "#A4ADBA",
-        Muted: "#A4ADBA",
-        TextTertiary: "#737C8A",
-        Accent: "#78B7AF",
-        AccentHover: "#8BC5BC",
-        AccentPressed: "#5D9F96",
-        AccentInk: "#08111F",
-        AccentSoft: "#263D38",
-        Action: "#78B7AF",
-        ActionHover: "#8BC5BC",
-        ActionInk: "#08111F",
+        AppBackground: "#141416",
+        WindowBackground: "#141416",
+        Surface: "#1C1C1F",
+        SurfaceElevated: "#252528",
+        BackgroundElevated: "#252528",
+        Card: "#252528",
+        Sidebar: "#141416",
+        SurfaceHover: "#2C2C30",
+        Hover: "#2C2C30",
+        SurfacePressed: "#303035",
+        SurfaceSelected: "#303035",
+        Border: "#303035",
+        Line: "#303035",
+        BorderStrong: "#52525B",
+        TextPrimary: "#F4F4F5",
+        Ink: "#F4F4F5",
+        TextSecondary: "#A1A1AA",
+        Muted: "#A1A1AA",
+        TextTertiary: "#85858D",
+        Accent: "#73B9B0",
+        AccentHover: "#8AC8C0",
+        AccentPressed: "#5C9F96",
+        AccentInk: "#141416",
+        AccentSoft: "#263437",
+        Action: "#73B9B0",
+        ActionHover: "#8AC8C0",
+        ActionInk: "#141416",
         Success: "#46C48C",
         Danger: "#FF7B7B",
         Error: "#FF7B7B",
         Warning: "#E8B341",
-        OverlaySurface: "#1E2229",
-        OverlayInk: "#E9ECF2",
-        OverlayAccent: "#8BC5BC",
+        OverlaySurface: "#252528",
+        OverlayInk: "#F4F4F5",
+        OverlayAccent: "#73B9B0",
         OverlayError: "#FF7B7B");
 
     /// <summary>

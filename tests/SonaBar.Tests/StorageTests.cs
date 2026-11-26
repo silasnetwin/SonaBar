@@ -27,6 +27,22 @@ public sealed class StorageTests : IDisposable
     }
 
     private readonly string directory=Path.Combine(Path.GetTempPath(),"SonaBar-tests-"+Guid.NewGuid());
+    [Fact] public void DictationActivityExcludesMeetingsWithoutChangingStoredTotals()
+    {
+        var repository=new HistoryRepository(directory);
+        var entry=Entry("two words");
+        repository.Add(entry,false);
+        repository.Add(entry with { Application="Meeting" },false);
+        var day=DateOnly.FromDateTime(entry.Timestamp.LocalDateTime);
+        var reopened=new HistoryRepository(directory);
+        Assert.Equal(2,reopened.DailyActivity()[day]);
+        Assert.Equal(1,reopened.DailyActivity(false)[day]);
+        Assert.Equal(2,reopened.Statistics().Sum(x=>x.Dictations));
+        reopened.ResetStatistics();
+        Assert.Empty(reopened.Statistics());
+        Assert.Empty(reopened.DailyActivity(false));
+        Assert.Equal(0,reopened.TextImprovements());
+    }
     [Theory][InlineData("{\"Language\":null}")][InlineData("{\"PlainHotkey\":null}")][InlineData("{\"SchemaVersion\":\"wrong\"}")][InlineData("[]")]
     public void StructurallyInvalidSettingsRecoverWithoutCrashing(string json){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),json);var store=new SettingsStore(directory);Assert.Equal(SpeechQuality.Balanced,store.Load().Quality);Assert.NotNull(store.RecoveryMessage);}
     [Fact] public void SettingsRoundTrip(){var store=new SettingsStore(directory);var settings=new AppSettings{Language="de",StoreHistory=false,ExpandTypedSnippets=true,ProcessingDevice=ProcessingDevice.Gpu,CpuThreads=4,MinHoldMs=2000};store.Save(settings);var actual=store.Load();Assert.Equal("de",actual.Language);Assert.False(actual.StoreHistory);Assert.True(actual.ExpandTypedSnippets);Assert.Equal(ProcessingDevice.Gpu,actual.ProcessingDevice);Assert.Equal(4,actual.CpuThreads);Assert.Equal(2000,actual.MinHoldMs);}
