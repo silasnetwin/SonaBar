@@ -31,8 +31,12 @@ public partial class App : Application
         var startupClock = System.Diagnostics.Stopwatch.StartNew();
         void Mark(string stage) => SafeLog.WriteDiagnostic("Startup", ("stage", stage), ("elapsed_ms", $"{startupClock.Elapsed.TotalMilliseconds:F0}"));
         Mark("process");
+#if SONABAR_DEVELOPMENT
+        if(!e.Args.Contains("--smoke-test"))Environment.SetEnvironmentVariable("SONABAR_DATA_ROOT",Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SilasNet","SonaBar2Development"));
+#endif
         smoke=e.Args.Contains("--smoke-test");
-        var instance=smoke?"Local\\SilasNet.SonaBar.Smoke."+Environment.ProcessId:"Local\\SilasNet.SonaBar";
+        var development=Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase);
+        var instance=smoke?"Local\\SilasNet.SonaBar.Smoke."+Environment.ProcessId:development?"Local\\SilasNet.SonaBar2Development":"Local\\SilasNet.SonaBar";
         if(smoke&&Environment.GetEnvironmentVariable("SONABAR_DATA_ROOT") is null)Environment.SetEnvironmentVariable("SONABAR_DATA_ROOT",Path.Combine(Path.GetTempPath(),"SonaBar-smoke-"+Environment.ProcessId));
         mutex = new Mutex(true, instance, out var first);
         activation = new EventWaitHandle(false, EventResetMode.AutoReset, instance+".Activate");
@@ -80,6 +84,7 @@ public partial class App : Application
         try { services.GetRequiredService<AudioDucker>().Recover(); } catch (Exception error) { SafeLog.Write("VolumeRecovery", error); }
         Mark("services_ready");
         window = new MainWindow(controller);
+        if(development)window.Title="SonaBar 2.0 Development";
         window.OnboardingCompleted += ShowWindow;
         MainWindow = window;
         var overlay = new RecordingOverlay(controller); controller.AttachOverlay(overlay);
@@ -120,6 +125,20 @@ public partial class App : Application
         // a state the user can act on.
         if(!smoke)await controller.InitializeAsync();
         Mark("ready");
+        if(development && e.Args.Contains("--development-capture"))
+        {
+            var shots=Path.Combine(Brand.DataRoot,"Previews");Directory.CreateDirectory(shots);
+            foreach(var theme in new[]{"Light","Dark"})
+            {
+                Theme.Apply(theme);
+                foreach(var destination in new[]{"Overview","Statistics"})
+                {
+                    window.Navigate(destination);await Task.Delay(200);window.UpdateLayout();
+                    WindowCapture.Save(window,Path.Combine(shots,theme+"-"+destination+".png"));
+                }
+            }
+            Theme.Apply(controller.Settings.Theme);window.Navigate("Overview");
+        }
         if (e.Args.Contains("--smoke-test"))
         {
             var content=(FrameworkElement)window.Content;content.Measure(new System.Windows.Size(430,660));content.Arrange(new Rect(0,0,430,660));content.UpdateLayout();

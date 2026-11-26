@@ -36,3 +36,7 @@ Success/error pill notices retain their larger recovery presentation. Configurab
 Full native-window screenshots and real microphone-level verification are now available. The latest full suite is 249/250 because the historical clipboard RTF failure recurred after a 250/250 pass. Physical hotkeys and Notepad/browser insertion are still unverified. Daily streaks cover events tracked by the new daily table. Text improvements count changed nonempty outputs, including formatting, and backfill only retained legacy history. Application usage classification remains pending. Screenshot test stores are empty by design and contain no invented usage.
 
 Native system title-bar layout is retained. The heatmap currently shows approximately sixteen weeks. Its range is fixed. Your voice exposes real speed, average duration, count and language totals. Historical speed trends remain pending.
+
+## Insertion correction retest
+
+252/252 automated tests pass. The corrected development executable is running. Chrome/ChatGPT target capture changes and strict read-back acceptance await manual verification. The exact failed provider was not recorded in the older log. The diagnosed outer-document selection hazard was fixed and new capture diagnostics identify future rejected controls. Unknown clipboard formats still use OLE. Previous ZIP contains the pre-correction executable. Use the current dist/SonaBar-2-Development/SonaBar.App.exe for retesting.

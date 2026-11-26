@@ -22,6 +22,7 @@ public sealed class RecordingOverlay : ThemedWindow
     private readonly Button actions;
     private readonly Button finish;
     private bool notice;
+    private string? errorDetails;
     private OperationState state;
     public RecordingOverlay(AppController controller)
     {
@@ -106,6 +107,8 @@ public sealed class RecordingOverlay : ThemedWindow
     }
     public void ShowNotice(string text,bool error)
     {
+        errorDetails=error?text:null;
+        System.Windows.Automation.AutomationProperties.SetName(this,error?text:"SonaBar recording status");
         notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
         SetCircle(error?"OverlayError":"Success",new TextBlock{Text=error?"!":"✓",FontSize=22,FontWeight=FontWeights.Bold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
         actions.Content="···";
@@ -125,7 +128,17 @@ public sealed class RecordingOverlay : ThemedWindow
     }
     private void OpenActions()
     {
-        dismiss.Stop();var menu=QuickActions.Create(controller);menu.Closed+=(_,_)=>dismiss.Start();actions.ContextMenu=menu;menu.PlacementTarget=actions;menu.IsOpen=true;
+        dismiss.Stop();
+        if(errorDetails is string message)
+        {
+            var details=new ContextMenu();
+            var full=new MenuItem{Header=new TextBlock{Text=message,TextWrapping=TextWrapping.Wrap,MaxWidth=480},StaysOpenOnClick=true};
+            System.Windows.Automation.AutomationProperties.SetName(full,message);
+            details.Items.Add(full);
+            var copy=new MenuItem{Header="Copy error details"};copy.Click+=(_,_)=>controller.Clipboard.SetText(message);details.Items.Add(copy);
+            actions.ContextMenu=details;details.PlacementTarget=actions;details.IsOpen=true;return;
+        }
+        var menu=QuickActions.Create(controller);menu.Closed+=(_,_)=>dismiss.Start();actions.ContextMenu=menu;menu.PlacementTarget=actions;menu.IsOpen=true;
     }
 }
 public sealed class Waveform : FrameworkElement

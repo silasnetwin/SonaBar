@@ -51,6 +51,8 @@ public sealed class InsertionVerificationTests
     [Fact]
     public void RichComposersPreferClipboardPaste()
     {
+        Assert.True(TextInsertionService.PreferClipboardForTarget("chrome.exe", "textarea"));
+        Assert.True(TextInsertionService.PreferClipboardForTarget("ChatGPT.exe", "ProseMirror"));
         Assert.True(TextInsertionService.PreferClipboardForTarget("DiscordCanary.exe", "markup__ editor__ slateTextArea"));
         Assert.True(TextInsertionService.PreferClipboardForTarget("OpenCode.exe", ""));
         Assert.True(TextInsertionService.PreferClipboardForTarget("chrome.exe", "cm-editor"));
@@ -80,7 +82,7 @@ public sealed class InsertionVerificationTests
     public void CompatibilityModeAcceptsOpaqueGameTargets()
     {
         Assert.True(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Compatibility, false));
-        Assert.True(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Automatic, true));
+        Assert.False(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Automatic, true));
         Assert.False(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Automatic, false));
         Assert.False(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Clipboard, false));
     }

@@ -255,7 +255,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         hotkeys.Error += Notify;
         try { hotkeys.Register(Settings); } catch (Exception e) { Notify(e.Message); }
         if (SettingsStore.RecoveryMessage is string message) Notify(message);
-        try { WindowIntegration.SetStartup(Settings.LaunchAtLogin); }
+        try { if(!Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase))WindowIntegration.SetStartup(Settings.LaunchAtLogin); }
         catch (Exception error) { SafeLog.Write("StartupRegistration", error); }
     }
 
@@ -328,7 +328,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         ApplyEngineSettings();
         SettingsStore.Save(Settings);
         History.Prune(Settings.HistoryRetentionDays);
-        WindowIntegration.SetStartup(Settings.LaunchAtLogin);
+        if(!Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase))WindowIntegration.SetStartup(Settings.LaunchAtLogin);
         Theme.Apply(Settings.Theme);
     }
     public string TemporaryWave() => Path.Combine(Brand.DataRoot, "Temp", Guid.NewGuid() + ".wav");
@@ -360,11 +360,12 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             insertion.PreferExternalTarget(restoreCaretOnInsert: true);
             // The inspection of the focused field runs on its own thread and has a hard
             // limit, so a busy target application can never freeze the program.
-            target = await Task.Run(insertion.CaptureTarget).WaitAsync(TextInsertionService.CaptureTimeout + TimeSpan.FromMilliseconds(400));
+            target = await Task.Run(()=>insertion.CaptureTarget(WriteDeliveryDiagnostic)).WaitAsync(TextInsertionService.CaptureTimeout + TimeSpan.FromMilliseconds(400));
             if(shuttingDown)throw new OperationCanceledException();
             // An opaque game window may expose no AutomationElement. Only the explicit
             // Compatibility profile may proceed without one; every normal field still
             // fails before recording so the user does not speak into a dead end.
+            if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Delivery",("stage","capture_validation"),("target",TextInsertionService.DescribeTarget(target)));
             var destinationProfile=Settings.ProfileFor(target.Executable);
             if(target.Element is null&&destinationProfile.Strategy!=InsertionStrategy.Compatibility)
                 throw new InvalidOperationException("Windows could not inspect this field safely. Focus an editable field and try again.");
