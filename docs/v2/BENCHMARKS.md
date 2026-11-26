@@ -53,3 +53,20 @@ No new speech-model benchmark was run. Parakeet remains selected in the personal
 The actual packaged development app, with its main window open and a previously loaded Parakeet session, was sampled for 30.0966 seconds. CPU delta divided by wall time and 24 logical processors was 0.3158% of total system capacity. Six working-set samples ranged from 947,511,296 to 955,863,040 bytes (903.6–911.6 MiB). Diagnostic timestamps showed zero recording starts in the interval. The raw record is artifacts/v2/quality-quiet-resources.json. This meets the idle CPU target for one interval. It does not establish a soak-test result or minimal retained memory.
 
 An earlier 30-second sample overlapped recording attempts and is excluded from idle conclusions. The isolated smoke process also measured 1.6602% CPU over two seconds immediately after UI/pill capture, above the <1% target for that short interval. These scopes are different and must not be averaged together. Active inference resources, dedicated VRAM and new insertion latency remain unmeasured in this pass.
+
+## Parakeet decoder-formatting defect regression
+
+The current native C ABI defaults automatic punctuation to false. The actual native runtime strips decoder casing and punctuation in that mode. The managed bridge now explicitly preserves it. The same recognized words are retained in both tested fixtures. No new model, PnC weights or writing model is added.
+
+| Fixture | Duration | Preserve formatting | Fresh recognizer + recognition | Process CPU | Post-call working set |
+| --- | --- | --- | --- | --- | --- |
+| Existing German synthetic | 7.41 s | false | 892 ms | 2734 ms | 784.5 MiB |
+| Existing German synthetic | 7.41 s | true | 869 ms | 2828 ms | 785.9 MiB |
+| Public natural English reference | 11 s | false | 1186 ms | 3875 ms | 808.4 MiB |
+| Public natural English reference | 11 s | true | 1134 ms | 3875 ms | 809.6 MiB |
+
+One call per mode, fresh recognizers sequentially in the same process. Wall time includes model load and recognition. CPU is process CPU time, not wall time. Average CPU normalized across 24 logical processors is 13.56% for the corrected German call and 14.24% for the corrected English call. Post-call working set is not peak allocation or an isolated per-model delta. Differences are not statistically meaningful. No inference-speed improvement is claimed.
+
+Both runs restore capital letters and sentence punctuation without changing normalized recognized words. The German output includes Dokument, Uhr and Schritte with native capitalization. This does not measure natural German/slang or mixed-language recognition accuracy. Inputs and hashes, full reports and the CLI regression assertions are documented in INTELLIGENCE_UPDATE.md. Reproduce with --compare-parakeet-formatting using the existing de.wav and jfk.wav fixtures and installed model. The check refuses missing models rather than downloading them.
+
+A separate 30.06-second packaged-app sample recorded 0.240% total-capacity CPU and 236,523,520–263,102,464 working-set bytes. It contained three short recording starts and is not classified as idle. Long dictations, successful end-to-end insertion timing and VRAM remain unmeasured in this checkpoint.

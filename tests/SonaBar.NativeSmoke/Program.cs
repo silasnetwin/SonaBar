@@ -6,6 +6,38 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==3&&args[0]=="--compare-parakeet-formatting")
+{
+    using var models=new ModelManager();
+    var model=models.Catalog.First(x=>x.Id=="parakeet-tdt-0.6b-v3");
+    if(!models.IsInstalled(model))throw new InvalidOperationException("Install the existing Parakeet model before running this check. No download is performed.");
+    var rows=new List<object>();
+    string? plain=null;bool restored=false;
+    foreach(var preserve in new[]{false,true})
+    {
+        using var engine=new ParakeetEngine{PreserveDecoderFormatting=preserve};
+        using var process=System.Diagnostics.Process.GetCurrentProcess();
+        var cpu=process.TotalProcessorTime;var timer=System.Diagnostics.Stopwatch.StartNew();
+        var result=await engine.TranscribeAsync(args[1],models.PathFor(model),"auto","",true,default);
+        timer.Stop();process.Refresh();
+        if(!preserve)plain=result.Text;
+        else
+        {
+            static string Words(string value)=>TextProcessing.Clean(System.Text.RegularExpressions.Regex.Replace(value.ToLowerInvariant(),@"[\p{P}\p{S}]",""));
+            var wordsUnchanged=Words(plain!)==Words(result.Text);
+            restored=wordsUnchanged&&result.Text!=plain&&System.Text.RegularExpressions.Regex.IsMatch(result.Text,@"[A-Z]")&&System.Text.RegularExpressions.Regex.IsMatch(result.Text,@"[.,!?]");
+            if(!restored)throw new InvalidDataException("Formatting regression check requires a reference with decoder-native capitals and punctuation, preserved without changing its recognized words.");
+        }
+        rows.Add(new{preserveDecoderFormatting=preserve,result.Text,audioSeconds=result.Duration.TotalSeconds,
+            coldRecognitionMs=timer.Elapsed.TotalMilliseconds,cpuMilliseconds=(process.TotalProcessorTime-cpu).TotalMilliseconds,
+            workingSetAfterBytes=process.WorkingSet64});
+    }
+    using var input=File.OpenRead(args[1]);
+    await File.WriteAllTextAsync(args[2],JsonSerializer.Serialize(new{inputSha256=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input)),
+        model=model.Id,restored,scope="Two fresh recognizers on identical existing audio, in the same process. Process CPU time and post-call working set. No insertion or natural-speech accuracy claim.",rows},new JsonSerializerOptions{WriteIndented=true}));
+    return;
+}
+
 if (args.Length > 0 && args[0] == "--benchmark")
 {
     await SpeechBenchmark.RunAsync(args[1..]);

@@ -75,7 +75,7 @@ public sealed class RecordingOverlay : ThemedWindow
     }
     public void AddLevel(float value){if(state==OperationState.Recording)waveform.Add(value);}
     public void ShowPreparing(){dismiss.Stop();notice=false;UseCompact();waveform.Stop();Reveal();finish.Visibility=Visibility.Collapsed;waveform.Visibility=Visibility.Visible;actions.Content="×";SetCircle("Accent",Ui.EarIcon(20));caption.Text="Getting ready…";detail.Text="On this PC";}
-    public void Dismiss(){dismiss.Stop();notice=false;waveform.Stop();Hide();}
+    public void Dismiss(){dismiss.Stop();notice=false;waveform.Stop();pill.BeginAnimation(OpacityProperty,null);Hide();}
     private void Reveal()
     {
         if(IsVisible)return;
@@ -107,15 +107,27 @@ public sealed class RecordingOverlay : ThemedWindow
     }
     public void ShowNotice(string text,bool error)
     {
-        errorDetails=error?text:null;
-        System.Windows.Automation.AutomationProperties.SetName(this,error?text:"SonaBar recording status");
-        notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);SetResourceReference(BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");pill.BorderThickness=new Thickness(1);Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
-        SetCircle(error?"OverlayError":"Success",new TextBlock{Text=error?"!":"✓",FontSize=22,FontWeight=FontWeights.Bold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+        if(!error){ShowSuccess();return;}
+        errorDetails=text;
+        System.Windows.Automation.AutomationProperties.SetName(this,text);
+        notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);SetResourceReference(BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");pill.BorderThickness=new Thickness(1);Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text="Needs attention";
+        SetCircle("OverlayError",new TextBlock{Text="!",FontSize=22,FontWeight=FontWeights.Bold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
         actions.Content="···";
-        dismiss.Stop();dismiss.Interval=TimeSpan.FromSeconds(error?10:controller.Settings.ShowQuickActions?8:1.5);dismiss.Start();
+        dismiss.Stop();dismiss.Interval=TimeSpan.FromSeconds(10);dismiss.Start();
+    }
+    private void ShowSuccess()
+    {
+        Dismiss();errorDetails=null;
+        if(!controller.Settings.ShowSuccessConfirmation)return;
+        UseCompact();notice=true;
+        System.Windows.Automation.AutomationProperties.SetName(this,"SonaBar confirmation");
+        Reveal();
+        pill.BeginAnimation(OpacityProperty,new DoubleAnimation(.45,1,TimeSpan.FromMilliseconds(120)){AutoReverse=true});
+        dismiss.Interval=TimeSpan.FromMilliseconds(360);dismiss.Start();
     }
     private void UseCompact()
     {
+        pill.BeginAnimation(OpacityProperty,null);pill.Opacity=1;
         Width=76;Height=29;pill.Child=compact;pill.Padding=new Thickness(0);
         Background=Brushes.Black;pill.Background=Brushes.Black;pill.BorderBrush=Brushes.Transparent;pill.BorderThickness=new Thickness(0);
         waveform.Visibility=Visibility.Visible;
@@ -143,7 +155,7 @@ public sealed class RecordingOverlay : ThemedWindow
 }
 public sealed class Waveform : FrameworkElement
 {
-    private static readonly System.Windows.Media.Brush ProcessingBrush = new SolidColorBrush(Color.FromRgb(160,160,160));
+    private readonly SolidColorBrush processingBrush = new(Colors.White);
     private const int BarCount=10;
     private static readonly double[] ProcessingHeights=[4,7,10,4,7,10,4,7,10,4];
     private static readonly double[] ListeningHeights=[4,7,10,14,18,11,16,8,5,3];
@@ -163,7 +175,7 @@ public sealed class Waveform : FrameworkElement
     {
         processing=false;processingMix=0;target=0;Array.Fill(values,0);Array.Fill(history,0);lastFrame=Stopwatch.GetTimestamp();SetActive(true);InvalidateVisual();
     }
-    public void BeginProcessing(){processing=true;processingMix=0;target=0;processingPhase=0;lastFrame=Stopwatch.GetTimestamp();SetActive(true);}
+    public void BeginProcessing(){if(processing)return;processing=true;processingMix=0;target=0;processingPhase=0;lastFrame=Stopwatch.GetTimestamp();SetActive(true);}
     public void Stop(){processing=false;target=0;Array.Fill(values,0);Array.Fill(history,0);SetActive(false);InvalidateVisual();}
     private void SetActive(bool value)
     {
@@ -208,7 +220,9 @@ public sealed class Waveform : FrameworkElement
     }
     protected override void OnRender(DrawingContext context)
     {
-        var brush=processing?ProcessingBrush:Brushes.White;
+        var shade=(byte)Math.Round(255-95*processingMix);
+        processingBrush.Color=Color.FromRgb(shade,shade,shade);
+        var brush=processing?processingBrush:Brushes.White;
         const double minimumHeight=2,barWidth=2;
         var width=RenderSize.Width>0?RenderSize.Width:Width;
         var heightLimit=RenderSize.Height>0?RenderSize.Height:Height;

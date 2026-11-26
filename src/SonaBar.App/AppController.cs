@@ -442,7 +442,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             {
                 MarkTiming("T11");CompleteTimings(true);
                 var assumed=insertion.LastDeliveryAssumed;
-                overlay?.ShowNotice(assumed?"Paste sent — check the app/target":(processingNotice??"Done"),processingNotice is not null);
+                overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
                 var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel);
                 if(!assumed)await Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }

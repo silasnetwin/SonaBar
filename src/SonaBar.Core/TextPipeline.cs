@@ -256,9 +256,16 @@ public static class OutputPipeline
     }
     public static string Prepare(string text, AppSettings settings,bool prose=true)
     {
+        // Code and terminal targets retain literal content, including whitespace and identifiers.
+        if(!prose)return text;
         text = TextProcessing.Clean(text);
-        if (settings.CorrectObviousMistakes) text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
+        if (settings.CorrectObviousMistakes)
+        {
+            text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
+            text = SpeechCleanup.UseDictionarySpelling(text,settings.CustomWords);
+        }
         if (prose && settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
+        if (settings.SpokenPunctuation)text=SpeechCleanup.ExpandSpokenPunctuation(text);
         if (prose && settings.AutomaticPunctuation) text = SpeechCleanup.AddSentencePunctuation(text);
         return text;
     }

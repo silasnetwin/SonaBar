@@ -11,6 +11,8 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     private IntPtr recognizer;
     private string? loadedPath;
     private IReadOnlyList<string> hotwords = [];
+    /// <summary>Keep the decoder's own casing and punctuation. False is used only for regression diagnostics.</summary>
+    public bool PreserveDecoderFormatting {get;init;} = true;
     public TranscriptionEngineCapabilities Capabilities => new(false, true, false, ["auto", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"], "NVIDIA NeMo-Speech.cpp v0.1.0");
 
     /// <summary>
@@ -40,6 +42,9 @@ public sealed class ParakeetEngine : ITranscriptionEngine
                 cancellationToken.ThrowIfCancellationRequested(); Load(modelPath);
                 var samples = Read16kMonoWave(waveFile, cancellationToken);
                 var options = Native.DefaultOptions();
+                // The native default is false and actively lowercases/strips self-punctuating TDT output.
+                // Keeping decoder formatting requires no additional model or editing inference.
+                options.Punctuation = PreserveDecoderFormatting;
                 options.LanguageCode = language == "auto" ? IntPtr.Zero : Marshal.StringToCoTaskMemUTF8(language);
                 using var speechContext = Native.SpeechContextMemory.Create(hotwords);
                 if (speechContext.Pointer != IntPtr.Zero)

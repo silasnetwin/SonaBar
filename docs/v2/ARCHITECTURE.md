@@ -24,3 +24,7 @@ The quality checkpoint adds optional Meeting exclusion to DailyActivity, preserv
 AutomationProbe has one pending queue slot. Provider exceptions return unavailable so existing fallbacks can proceed. Unresponsive COM calls still use the existing abandoned-worker strategy, which needs further lifecycle hardening. New insertion diagnostic messages omit editable-field names without changing target identity checks.
 
 MCP_ROADMAP.md describes a future opt-in, read-only diagnostic adapter. No MCP abstraction, server or listening port was added.
+
+## Decoder formatting preservation
+
+ParakeetEngine explicitly enables the native punctuation output flag. The C ABI default is false and the native postprocessor strips ASCII casing/punctuation in that mode. The production default now keeps decoder-native formatting with no additional model. PreserveDecoderFormatting=false exists for differential regression diagnostics only. It does not change the selected engine, weights or CPU backend. Optional local prose cleanup follows the native transcript. Code/terminal targets preserve literal content.

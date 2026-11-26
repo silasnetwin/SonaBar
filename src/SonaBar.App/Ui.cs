@@ -81,6 +81,8 @@ internal static class Ui
     internal static Border Hero(params UIElement[] elements) { var panel=Panel(elements); panel.Padding=new Thickness(28,27,28,22); panel.SetResourceReference(Border.BackgroundProperty,"AccentSoft"); panel.BorderThickness=new Thickness(0); panel.CornerRadius=new CornerRadius(18); return panel; }
     internal static Grid SettingRow(string title, string? description, UIElement control)
     {
+        if(string.IsNullOrWhiteSpace(AutomationProperties.GetName(control)))AutomationProperties.SetName(control,title);
+        if(description is not null&&string.IsNullOrWhiteSpace(AutomationProperties.GetHelpText(control)))AutomationProperties.SetHelpText(control,description);
         var row = new Grid { Margin = new Thickness(0,0,0,11), MinHeight = 52 }; row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var copy=Stack(Text(title,14), Text(description??"",12,true)); copy.Margin=new Thickness(0,0,18,0); if(description is null) copy.Children.RemoveAt(1); row.Children.Add(copy); Grid.SetColumn(control,1); if(control is FrameworkElement element){element.VerticalAlignment=VerticalAlignment.Center;element.Margin=new Thickness(0);element.MaxWidth=210;} row.Children.Add(control); return row;
     }

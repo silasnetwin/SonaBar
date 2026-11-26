@@ -240,6 +240,28 @@ public partial class App : Application
             }
             overlay.Dismiss();
             await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"pill-focus.json"),System.Text.Json.JsonSerializer.Serialize(new{retained=focusBeforePill==WindowCapture.GetForegroundWindow(),before=focusBeforePill.ToInt64(),after=WindowCapture.GetForegroundWindow().ToInt64(),overlay=new System.Windows.Interop.WindowInteropHelper(overlay).Handle.ToInt64()}));
+            var originalConfirmation=controller.Settings.ShowSuccessConfirmation;
+            controller.Settings.ShowSuccessConfirmation=false;
+            overlay.ShowNotice("Preview: confirmed delivery",false);
+            var silentSuccess=!overlay.IsVisible;
+            controller.Settings.ShowSuccessConfirmation=true;
+            overlay.ShowNotice("Preview: confirmed delivery",false);
+            var compactConfirmation=overlay.IsVisible&&overlay.Width==76&&overlay.Height==29;
+            await Task.Delay(80);
+            WindowCapture.Save(overlay,Path.Combine(Brand.DataRoot,"full-pill-confirmation-preview.png"));
+            await Task.Delay(500);
+            var confirmationDismissed=!overlay.IsVisible;
+            overlay.ShowNotice("Preview: confirmed delivery",false);
+            overlay.SetState(OperationState.Recording);
+            await Task.Delay(300);
+            var recordingRestored=overlay.IsVisible&&((FrameworkElement)overlay.Content).Opacity==1;
+            overlay.SetState(OperationState.Idle);
+            overlay.ShowNotice("Preview: test error details remain accessible. No dictation was attempted.",true);
+            var errorsAvailable=overlay.IsVisible&&overlay.Width==430;
+            WindowCapture.Save(overlay,Path.Combine(Brand.DataRoot,"full-error-notification-preview.png"));
+            overlay.Dismiss();controller.Settings.ShowSuccessConfirmation=originalConfirmation;
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"feedback-check.json"),System.Text.Json.JsonSerializer.Serialize(new{silentSuccess,compactConfirmation,confirmationDismissed,recordingRestored,errorsAvailable}));
+            if(!silentSuccess||!compactConfirmation||!confirmationDismissed||!recordingRestored||!errorsAvailable)throw new InvalidOperationException("Feedback presentation regression.");
             using(var sampledProcess=Process.GetCurrentProcess())
             {
                 var initialCpu=sampledProcess.TotalProcessorTime;

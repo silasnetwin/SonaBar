@@ -1,5 +1,11 @@
 # Known limitations
 
+## Intelligence update, first checkpoint
+
+Successful-insertion popups are disabled by default, with optional compact confirmation. A verified native Parakeet flag defect that stripped decoder capitalization/punctuation is fixed. German synthetic and public English differential regressions confirm formatting restoration without changed recognized words. This does not establish natural German/slang accuracy or explain missing speech such as Digga. A real paired recording of the user-provided exercise is still needed. No microphone was started in this checkpoint.
+
+Approved dictionary casing, literal-target protection and optional explicit German punctuation commands are implemented. Full spelling/grammar correction profiles, new comparative engine tests, Quiet Mode, long-dictation profiling, accurate Time Saved and the pack manager remain open. INTELLIGENCE_UPDATE.md records the scope and QUEUED_TASKS.md preserves the later ecosystem request, which has not started.
+
 ## Current quality checkpoint — 26 November 2026
 
 The ultimate-quality pass is incomplete. See QUALITY_AUDIT.md for the prioritized remaining work. Home, Settings navigation and neutral graphite tokens are implemented. All 268 regression tests pass. Full-window light/dark captures exist. Current Settings is a compact wrapper around existing functional pages, not the complete twelve-category redesign. Scratchpad, a separate Transforms destination, installed-app icons, complete dictionary/snippet editing UX, expanded popup/dialog theme coverage and mixed-DPI verification remain open.

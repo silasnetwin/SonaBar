@@ -34,3 +34,9 @@ Dark window and rail #141416, content #1C1C1F, cards #252528, hover #2C2C30, sel
 Home uses a flexible history column, 24-pixel gutter and 240-pixel metric column. Search appears only when retention is enabled. The empty state explains count-only persistence and requires confirmation before enabling future history. Settings uses a 176-pixel local navigation column and the existing page-level scroll context. The rail no longer duplicates every destination in a popup.
 
 Actual captures cover both themes and 760 × 640 layouts. Complete menu/dialog, mixed-DPI and lower-section interaction acceptance remains open. Do not treat smoke capture as proof that every action works.
+
+## Silent delivery and continuous processing
+
+Successful dictation has no popup by default. Optional confirmation is a 360 ms opacity pulse of the original 76 × 29 pill with no label or extra icon. Attention/error messages retain their accessible details. A new recording clears any confirmation fade. Processing-stage transitions preserve animation phase and blend white to #A0A0A0 alongside geometry. There is no idle waveform rendering loop. The legacy post-delivery quick-actions preference is superseded by the compact confirmation setting.
+
+Native WPF setting rows provide accessible names/help from their visible labels. Existing explicit accessibility names are preserved. New preferences use existing warm/graphite semantic tokens and controls.
