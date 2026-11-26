@@ -16,3 +16,17 @@ REA parsed the installed Wispr shortcut. Normal launch created processes, but th
 
 Complete Wispr visible workflow inspection once its main window is targetable. Extend benchmark inputs to human speech, technical vocabulary, mixed language, corrections, noise and pauses. Measure complete app idle resources, overlay response and stop-to-insertion percentiles. Rebuild native dependencies from pinned source before release qualification. Phase B starts after reviewing those findings.
 
+
+## Recording capsule checkpoint — 26 November 2026
+
+Resumed a903c93. Implemented a 76 by 29 black capsule for preparation, recording and processing. Ten white microphone-driven bars use the supplied x positions and listening contour. Processing uses the supplied gray bar contour with subtle animation. Rendering updates are limited to 30 Hz and stop on idle or dismissal. Existing expanded success/error notices and quick actions remain accessible. Existing HWND nonactivation, DPI scaling and monitor positioning are reused.
+
+Settings now accepts an explicit unmodified Caps Lock shortcut. Select Push to talk in the existing mode selector. The keyboard hook suppresses Caps Lock only while assigned and dispatches down/up once, with repeat suppression. Escape requests cancellation during active work. Added a regression test for Caps Lock validation and rejection of unmodified letter shortcuts.
+
+Release build passed with zero warnings/errors. Initial existing suite passed 247/247 before the new test. Final suite passes 247/248, with the existing clipboard roundtrip test failing twice because RTF is null after restoration. No clipboard implementation was changed. This checkpoint is partial and not release-qualified.
+
+Real app isolated smoke launches and exits 0. Smoke drives real overlay states using injected test levels, saves WPF content captures, and measures CPU after dismissal. Images are under artifacts/v2/screenshots/pill-idle.png, pill-listening.png and pill-processing.png. They show actual controls, with synthetic audio levels for reproducibility. Physical microphone animation, key delivery and full desktop insertion remain unverified.
+
+The existing natural JFK English clip produced the expected words with Parakeet at a median 804 ms recognition time. Parakeet is the provisional candidate for subsequent testing based on measured speed and transcript agreement. Existing user defaults are not migrated at this checkpoint.
+
+Wispr's visible Home and Insights control trees became accessible. Page refresh is asynchronous. Navigation exposes the requested sections, Insights has Your usage and Your voice tabs and desktop activity. An onboarding overlay was present. Screenshot capture returned the foreground Codex image despite the Wispr target, so that capture was excluded as Wispr evidence. Full visual and behavioral review remains incomplete.

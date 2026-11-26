@@ -35,3 +35,13 @@ Qwen3-ASR provides 0.6B and 1.7B candidates. The current catalog integrates 1.7B
 Whisper Small currently uses 487,601,967 bytes and direct whisper.cpp. Quantization, CPU worker limits and compatible acceleration should be compared on the expanded corpus. [Official runtime](https://github.com/ggml-org/whisper.cpp)
 
 Default engine selection remains open. Required next measurements include human German and English, mixed languages, terminology, fast speech, corrections, pauses, noise, partial output latency, full insertion latency, idle CPU, RAM, VRAM and cold/warm starts. Evaluate sherpa-onnx INT8 exports and ONNX Runtime against the existing native path before adding dependencies.
+
+## Recording checkpoint measurements
+
+Natural English reference audio third_party/whisper.cpp/samples/jfk.wav, SHA-256 59DFB9A4ACB36FE2A2AFFC14BACBEE2920FF435CB13CC314A08C13F66BA7860E, duration 11 seconds. Existing Parakeet adapter produced the expected JFK sentence on all three runs. Recognition times were 1134, 804 and 782 ms. Initialization took 47 ms. Maximum sampled working set was 821 MiB. Raw report is artifacts/v2/benchmarks/parakeet-natural-en.json. This clip does not cover representative mixed-language or technical dictation.
+
+Isolated smoke process after overlay dismissal, no model loaded, measured 0.163% total CPU over 2.00 seconds and 174112768 bytes working set (166 MiB). This short sample does not establish sustained idle performance. nvidia-smi reported 567 MiB total GPU memory in use across the machine. Per-process SonaBar VRAM was not measured. The total cannot be attributed to SonaBar.
+
+Provisional engine candidate is Parakeet TDT v3, based on synthetic German/English measurements and the natural English reference. Representative natural German and complete insertion latency still gate a production default change.
+
+Nemotron's official card describes native NeMo-Speech.cpp integration and OpenMDW-1.1 licensing. The pinned NeMo-Speech.cpp README lists Nemotron 3.5 ASR Streaming support alongside Parakeet. This is a plausible path through the existing native runtime. SonaBar's current adapter uses whole-file recognition, so it needs streaming C ABI lifecycle integration and verified model catalog entries before a fair local comparison. Nemotron has not been downloaded or benchmarked. No comparative speed or accuracy conclusion is established. [Official card](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b)

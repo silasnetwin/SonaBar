@@ -8,3 +8,13 @@ No end-to-end insertion, P95, true streaming, idle CPU, VRAM, gaming coexistence
 
 Screenshots under artifacts/v2/screenshots are WPF content renders from the app's actual isolated smoke path. They omit native window chrome. They cover baseline compact Home, settings and Statistics. Dark theme, resized windows and live pill states remain pending. Release installer and portable packaging have not been rebuilt or validated in this session.
 
+
+## Recording checkpoint additions
+
+Final regression result is 247 passed, one failed out of 248. ClipboardRoundTripsTextHtmlRtfImageAndFileList reports missing RTF after restoration, repeated on rerun. This blocks release acceptance.
+
+Caps Lock settings validation is tested. Physical hook behavior, lost key-up recovery, conflicts with Wispr, cancellation delivery, focus preservation and alternate application insertion need desktop tests. Shortcut rollback still uses the pre-existing registration restoration path and deserves explicit Caps Lock coverage.
+
+Idle capsule visibility remains hidden by default. No new idle visibility setting was added. The preparation state renders stationary dots. Success/error notices retain the existing expanded design. Pill snapshots use synthetic levels and WPF content rendering. No claim of live microphone or complete desktop screenshot verification is made.
+
+Natural German samples, noisy speech, technical vocabulary, proper-name accuracy, Nemotron timing, per-process VRAM and end-to-end stop-to-insert latency remain open. The engine candidate is provisional. No production default was changed.

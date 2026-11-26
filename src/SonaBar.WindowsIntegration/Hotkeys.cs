@@ -17,6 +17,8 @@ public sealed class GlobalHotkeyService : IDisposable
     private nint hook, mouseHook;
     private int? held;
     private bool typedEnabled;
+    private bool capsHeld;
+    public Func<bool>? RecordingActive { get; set; }
     private nint typedForeground, typedFocus;
     private int typedSuppressKeyUp;
     private long typedSuppressUntil;
@@ -60,7 +62,7 @@ public sealed class GlobalHotkeyService : IDisposable
     }
     private void Add(int id, Hotkey key)
     {
-        if (!Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
+        if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
         bindings[id] = key;
     }
     private nint WindowProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -75,6 +77,21 @@ public sealed class GlobalHotkeyService : IDisposable
             var message = (int)wParam;
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
             var injected = (info.Flags & 0x10) != 0;
+            if (!injected && info.VkCode == 20 && bindings.TryGetValue(1, out var caps) && caps.Modifiers == 0 && caps.Key == 20)
+            {
+                var down = message is 0x100 or 0x104;
+                if (capsHeld != down)
+                {
+                    capsHeld = down;
+                    source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(1, down));
+                }
+                return 1;
+            }
+            if (!injected && info.VkCode == 27 && message == 0x100 && RecordingActive?.Invoke() == true)
+            {
+                source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(0, true));
+                return 1;
+            }
             if (!injected && (message is 0x100 or 0x104) && HandleTypedKeyDown(info)) return 1;
             if (!injected && (message is 0x101 or 0x105)) HandleTypedKeyUp(info);
             if ((message == 0x101 || message == 0x105) && held is int id && bindings.TryGetValue(id, out var key) && info.VkCode == key.Key)
@@ -264,7 +281,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private void Recover() => source.Dispatcher.BeginInvoke(() =>
     {
         held = null; typedBuffer.Clear(); typedForeground = 0; typedFocus = 0; typedSuppressKeyUp = 0; typedReplacing = false;
-        foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
+        foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
     });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Recover(); }
     private void SessionChanged(object sender, SessionSwitchEventArgs e) { if (e.Reason == SessionSwitchReason.SessionUnlock) Recover(); }

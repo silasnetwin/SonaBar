@@ -231,9 +231,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     }
     public void Initialize()
     {
+        hotkeys.RecordingActive = () => Busy || starting;
         hotkeys.Triggered += (id, down) =>
         {
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Hotkey",("id",id),("down",down),("state",Machine.State.ToString()),("paused",Paused));
+            if (id == 0) { Cancel(); return; }
             if (Paused && down) return;
             if (id == 3) { if (down) EditSelection(); return; }
             if (Settings.PushToTalk)

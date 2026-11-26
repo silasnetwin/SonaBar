@@ -164,6 +164,27 @@ public partial class App : Application
                 using(var stream=File.Create(Path.Combine(Brand.DataRoot,"smoke-shot.png")))encoder.Save(stream);
                 window.Navigate("Overview");
             }
+            overlay.ShowPreparing();
+            await Task.Delay(220);
+            SaveElement((FrameworkElement)overlay.Content,"pill-idle.png",76,29);
+            overlay.SetState(OperationState.Recording);
+            overlay.AddLevel(.5f);
+            await Task.Delay(240);
+            SaveElement((FrameworkElement)overlay.Content,"pill-listening.png",76,29);
+            overlay.SetState(OperationState.Transcribing);
+            await Task.Delay(240);
+            SaveElement((FrameworkElement)overlay.Content,"pill-processing.png",76,29);
+            overlay.Dismiss();
+            using(var sampledProcess=Process.GetCurrentProcess())
+            {
+                var initialCpu=sampledProcess.TotalProcessorTime;
+                var sampleClock=Stopwatch.StartNew();
+                await Task.Delay(2000);
+                sampledProcess.Refresh();
+                var cpuPercent=(sampledProcess.TotalProcessorTime-initialCpu).TotalMilliseconds/sampleClock.Elapsed.TotalMilliseconds/Environment.ProcessorCount*100;
+                await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"overlay-idle-resources.json"),
+                    System.Text.Json.JsonSerializer.Serialize(new{cpuPercent,workingSetBytes=sampledProcess.WorkingSet64,seconds=sampleClock.Elapsed.TotalSeconds,scope="Isolated smoke process after overlay dismissal; no model loaded"}));
+            }
             await controller.SmokeTestAsync(tray.Visible, content.ActualWidth>0, rendered, failed);
             Quit();
         }

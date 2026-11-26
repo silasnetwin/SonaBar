@@ -57,7 +57,7 @@ public sealed record Hotkey(uint Modifiers, uint Key)
     public override string ToString() => $"{((Modifiers & 2) != 0 ? "Ctrl + " : "")}{((Modifiers & 4) != 0 ? "Shift + " : "")}{((Modifiers & 1) != 0 ? "Alt + " : "")}{((Modifiers & 8) != 0 ? "Win + " : "")}{KeyName(Key)}";
     private static string KeyName(uint key) => key switch
     {
-        8 => "Backspace", 9 => "Tab", 13 => "Enter", 27 => "Escape", 32 => "Space",
+        8 => "Backspace", 9 => "Tab", 13 => "Enter", 20 => "Caps Lock", 27 => "Escape", 32 => "Space",
         33 => "Page Up", 34 => "Page Down", 35 => "End", 36 => "Home",
         37 => "Left", 38 => "Up", 39 => "Right", 40 => "Down",
         45 => "Insert", 46 => "Delete",
@@ -151,7 +151,7 @@ public sealed class AppSettings
         if(!Enum.IsDefined(Quality)||!Enum.IsDefined(OutputCasing))throw new InvalidDataException("Invalid transcription preferences.");
         if(HistoryRetentionDays is <0 or >3650)throw new InvalidDataException("Choose a history retention period between 0 and 3650 days.");
         if (new[] { PlainHotkey, EditHotkey }.Distinct().Count() != 2) throw new InvalidDataException("Each action needs a different shortcut.");
-        if (new[] { PlainHotkey, EditHotkey }.Any(h => h.Modifiers == 0 || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
+        if (new[] { PlainHotkey, EditHotkey }.Any(h => (h.Modifiers == 0 && h.Key != 20) || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
     }
 }
 public sealed record ApplicationProfile(string Executable, InsertionStrategy Strategy, bool PressEnter, string Instruction);

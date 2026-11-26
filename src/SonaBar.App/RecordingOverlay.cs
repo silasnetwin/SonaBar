@@ -13,6 +13,8 @@ public sealed class RecordingOverlay : ThemedWindow
     private readonly Border recordCircle=new(){Width=44,Height=44,CornerRadius=new CornerRadius(22)};
     private readonly Waveform waveform=new(){Width=100,Height=28};
     private readonly Border pill;
+    private readonly Grid compact = new();
+    private readonly Grid noticeRow;
     private readonly TranslateTransform slide=new(0,8);
     private readonly Stopwatch clock=new();
     private readonly DispatcherTimer timer;
@@ -23,7 +25,7 @@ public sealed class RecordingOverlay : ThemedWindow
     private OperationState state;
     public RecordingOverlay(AppController controller)
     {
-        this.controller=controller;Width=430;Height=76;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=false;Topmost=true;ShowActivated=false;ShowInTaskbar=false;
+        this.controller=controller;Width=76;Height=29;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=false;Topmost=true;ShowActivated=false;ShowInTaskbar=false;
         SetResourceReference(BackgroundProperty,"OverlaySurface");
         caption.SetResourceReference(TextBlock.ForegroundProperty,"OverlayInk");
         detail.SetResourceReference(TextBlock.ForegroundProperty,"TextSecondary");
@@ -34,7 +36,7 @@ public sealed class RecordingOverlay : ThemedWindow
         waveform.HorizontalAlignment=HorizontalAlignment.Center;
         waveform.VerticalAlignment=VerticalAlignment.Center;
         waveform.Visibility=Visibility.Collapsed;
-        var row=new Grid{VerticalAlignment=VerticalAlignment.Center};
+        var row=new Grid{VerticalAlignment=VerticalAlignment.Center};noticeRow=row;
         row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(54)});
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(108)});
@@ -43,13 +45,14 @@ public sealed class RecordingOverlay : ThemedWindow
         row.Children.Add(recordCircle);
         var textStack=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
         textStack.Children.Add(caption);textStack.Children.Add(detail);Grid.SetColumn(textStack,1);row.Children.Add(textStack);
-        Grid.SetColumn(waveform,2);row.Children.Add(waveform);
+        waveform.Width=48;waveform.Height=22;compact.Children.Add(waveform);
         finish=Ui.Button("Stop",controller.ToggleDictation,true);finish.Style=(Style)FindResource("BlueButton");finish.ToolTip="Finish dictation";finish.MinWidth=54;finish.Width=54;finish.MinHeight=30;finish.Height=30;finish.Padding=new Thickness(0);finish.Margin=new Thickness(0);finish.FontSize=12;finish.HorizontalAlignment=HorizontalAlignment.Center;finish.Visibility=Visibility.Collapsed;Grid.SetColumn(finish,3);row.Children.Add(finish);
         actions=Ui.Button("×",()=>{if(controller.Busy)controller.Cancel();else OpenActions();});actions.Style=(Style)FindResource("IconButton");actions.ToolTip="Cancel while recording · text actions when done";actions.Width=28;actions.Height=28;actions.Padding=new Thickness(0);actions.Margin=new Thickness(0);actions.HorizontalAlignment=HorizontalAlignment.Center;actions.SetResourceReference(ForegroundProperty,"TextSecondary");Grid.SetColumn(actions,4);row.Children.Add(actions);
         pill=new Border{CornerRadius=new CornerRadius(24),Padding=new Thickness(10),Child=row,BorderThickness=new Thickness(1),RenderTransform=slide,Opacity=0};
         pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");
         pill.SetResourceReference(Border.BorderBrushProperty,"Border");
         Content=pill;
+        UseCompact();
         SourceInitialized+=(_,_)=>{var handle=new WindowInteropHelper(this).Handle;WindowIntegration.MakeNonActivating(handle);ApplyShape();};
         SizeChanged+=(_,_)=>ApplyShape();
         DpiChanged+=(_,_)=>ApplyShape();
@@ -66,16 +69,16 @@ public sealed class RecordingOverlay : ThemedWindow
         var dpi=VisualTreeHelper.GetDpi(this);
         var width=(int)Math.Round(ActualWidth*dpi.DpiScaleX);
         var height=(int)Math.Round(ActualHeight*dpi.DpiScaleY);
-        var radius=(int)Math.Round(24*dpi.DpiScaleX);
+        var radius=(int)Math.Round(ActualHeight/2*dpi.DpiScaleX);
         WindowIntegration.ApplyRoundedRegion(handle,width,height,radius);
     }
     public void AddLevel(float value){if(state==OperationState.Recording)waveform.Add(value);}
-    public void ShowPreparing(){dismiss.Stop();notice=false;Reveal();finish.Visibility=Visibility.Collapsed;waveform.Visibility=Visibility.Collapsed;actions.Content="×";SetCircle("Accent",Ui.EarIcon(20));caption.Text="Getting ready…";detail.Text="On this PC";}
-    public void Dismiss(){dismiss.Stop();notice=false;Hide();}
+    public void ShowPreparing(){dismiss.Stop();notice=false;UseCompact();waveform.Stop();Reveal();finish.Visibility=Visibility.Collapsed;waveform.Visibility=Visibility.Visible;actions.Content="×";SetCircle("Accent",Ui.EarIcon(20));caption.Text="Getting ready…";detail.Text="On this PC";}
+    public void Dismiss(){dismiss.Stop();notice=false;waveform.Stop();Hide();}
     private void Reveal()
     {
         if(IsVisible)return;
-        Show();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,430,76,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);
+        Show();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);
         pill.Opacity=0;slide.Y=8;
         pill.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(160)));
         slide.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(8,0,TimeSpan.FromMilliseconds(200)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}});
@@ -83,12 +86,12 @@ public sealed class RecordingOverlay : ThemedWindow
     public void SetState(OperationState value)
     {
         state=value;
-        if(value==OperationState.Idle){timer.Stop();if(!notice)Hide();return;}
-        dismiss.Stop();notice=false;Reveal();actions.Content="×";finish.Visibility=value==OperationState.Recording?Visibility.Visible:Visibility.Collapsed;
+        if(value==OperationState.Idle){timer.Stop();waveform.Stop();if(!notice)Hide();return;}
+        dismiss.Stop();notice=false;UseCompact();Reveal();actions.Content="×";finish.Visibility=value==OperationState.Recording?Visibility.Visible:Visibility.Collapsed;
         waveform.Visibility=value is OperationState.Recording or OperationState.Transcribing or OperationState.Enhancing or OperationState.Inserting?Visibility.Visible:Visibility.Collapsed;
         if(value==OperationState.Recording)
         {
-            clock.Restart();waveform.BeginListening();timer.Start();SetCircle("Accent",Ui.EarIcon(20));caption.Text="Listening";detail.Text="00:00  ·  On this PC";
+            clock.Restart();waveform.BeginListening();SetCircle("Accent",Ui.EarIcon(20));caption.Text="Listening";detail.Text="00:00  ·  On this PC";
         }
         else if(value is OperationState.Transcribing or OperationState.Enhancing or OperationState.Inserting)
         {
@@ -103,10 +106,17 @@ public sealed class RecordingOverlay : ThemedWindow
     }
     public void ShowNotice(string text,bool error)
     {
-        notice=true;Reveal();timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
+        notice=true;Width=430;Height=76;pill.Child=noticeRow;pill.Padding=new Thickness(10);pill.SetResourceReference(Border.BackgroundProperty,"OverlaySurface");pill.SetResourceReference(Border.BorderBrushProperty,"Border");Reveal();WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);timer.Stop();waveform.Stop();waveform.Visibility=Visibility.Collapsed;finish.Visibility=Visibility.Collapsed;caption.Text=text;caption.ToolTip=text;detail.Text=error?"Needs attention":"Inserted  ·  Local & private";
         SetCircle(error?"OverlayError":"Success",new TextBlock{Text=error?"!":"✓",FontSize=22,FontWeight=FontWeights.Bold,Foreground=Brushes.White,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
         actions.Content="···";
         dismiss.Stop();dismiss.Interval=TimeSpan.FromSeconds(error?10:controller.Settings.ShowQuickActions?8:1.5);dismiss.Start();
+    }
+    private void UseCompact()
+    {
+        Width=76;Height=29;pill.Child=compact;pill.Padding=new Thickness(0);
+        pill.Background=Brushes.Black;pill.BorderBrush=new SolidColorBrush(Color.FromRgb(42,42,42));
+        waveform.Visibility=Visibility.Visible;
+        if(IsVisible)WindowIntegration.PositionOverlay(new WindowInteropHelper(this).Handle,Width,Height,controller.Settings.OverlayPixelLeft,controller.Settings.OverlayPixelTop);
     }
     private void SetCircle(string resource,UIElement content)
     {
@@ -120,7 +130,9 @@ public sealed class RecordingOverlay : ThemedWindow
 }
 public sealed class Waveform : FrameworkElement
 {
-    private const int BarCount=18;
+    private const int BarCount=10;
+    private static readonly double[] ProcessingHeights=[4,7,10,4,7,10,4,7,10,4];
+    private static readonly double[] ListeningHeights=[4,7,10,14,18,11,16,8,5,3];
     private const float NoiseFloor=.012f;
     private const float FullScale=.65f;
     private readonly float[] values=new float[BarCount];
@@ -160,7 +172,7 @@ public sealed class Waveform : FrameworkElement
     }
     private void Tick()
     {
-        var now=Stopwatch.GetTimestamp();var elapsed=lastFrame==0?1d/60d:Math.Clamp((now-lastFrame)/(double)Stopwatch.Frequency,1d/240d,.05d);lastFrame=now;
+        var now=Stopwatch.GetTimestamp();if(lastFrame!=0&&(now-lastFrame)/(double)Stopwatch.Frequency<1d/30d)return;var elapsed=lastFrame==0?1d/60d:Math.Clamp((now-lastFrame)/(double)Stopwatch.Frequency,1d/240d,.05d);lastFrame=now;
         processingPhase+=elapsed;
         for(var i=0;i<BarCount;i++)
         {
@@ -180,15 +192,15 @@ public sealed class Waveform : FrameworkElement
     }
     protected override void OnRender(DrawingContext context)
     {
-        var brush=TryFindResource("OverlayAccent") as System.Windows.Media.Brush ?? Brushes.MediumSeaGreen;
-        const double minimumHeight=2.5,maximumHeight=24,barWidth=2.6;
+        var brush=processing?Brushes.DarkGray:Brushes.White;
+        const double minimumHeight=2,barWidth=2;
         var width=RenderSize.Width>0?RenderSize.Width:Width;
         var heightLimit=RenderSize.Height>0?RenderSize.Height:Height;
-        var gap=(width-barWidth*BarCount)/(BarCount-1);
+        var scale=Math.Min(width/48,heightLimit/22);
         for(var i=0;i<BarCount;i++)
         {
-            var height=minimumHeight+values[i]*(maximumHeight-minimumHeight);
-            context.DrawRoundedRectangle(brush,null,new Rect(i*(barWidth+gap),(heightLimit-height)/2,barWidth,height),barWidth/2,barWidth/2);
+            var height=processing ? ProcessingHeights[i]*(.94+.06*Math.Sin(processingPhase*5+i*.55)) : minimumHeight+values[i]*(ListeningHeights[i]-minimumHeight);
+            context.DrawRoundedRectangle(brush,null,new Rect((2+i*4.5)*scale,(heightLimit-height*scale)/2,barWidth*scale,height*scale),scale,scale);
         }
     }
 }
