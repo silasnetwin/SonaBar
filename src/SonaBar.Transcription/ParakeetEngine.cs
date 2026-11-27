@@ -11,6 +11,20 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     private IntPtr recognizer;
     private string? loadedPath;
     private IReadOnlyList<string> hotwords = [];
+    public int CpuThreads {get;set;}=4;
+    public int EffectiveCpuThreads {get;private set;}=4;
+    private void ApplyThreadLimit()
+    {
+        var requested=Math.Clamp(CpuThreads,1,Math.Min(8,Environment.ProcessorCount));
+        try{EffectiveCpuThreads=ThreadControl.Set(requested);if(EffectiveCpuThreads!=requested)throw new InvalidOperationException("Parakeet rejected the CPU thread limit.");}
+        catch(EntryPointNotFoundException) when(requested==4){EffectiveCpuThreads=4;}
+        catch(EntryPointNotFoundException error){throw new InvalidOperationException("Update the paired Parakeet native runtime to use CPU thread limits.",error);}
+    }
+    private static class ThreadControl
+    {
+        [DllImport("nemo_speech_asr",CallingConvention=CallingConvention.Cdecl,EntryPoint="sonabar_parakeet_set_threads")]
+        internal static extern int Set(int count);
+    }
     /// <summary>Keep the decoder's own casing and punctuation. False is used only for regression diagnostics.</summary>
     public bool PreserveDecoderFormatting {get;init;} = true;
     public TranscriptionEngineCapabilities Capabilities => new(false, true, false, ["auto", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"], "NVIDIA NeMo-Speech.cpp v0.1.0");
@@ -28,7 +42,7 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     public async Task WarmAsync(string modelPath, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
-        try { await Task.Run(() => Load(modelPath), cancellationToken); }
+        try { await Task.Run(() => {ApplyThreadLimit();Load(modelPath);}, cancellationToken); }
         finally { gate.Release(); }
     }
 
@@ -39,7 +53,7 @@ public sealed class ParakeetEngine : ITranscriptionEngine
         {
             return await Task.Run(() =>
             {
-                cancellationToken.ThrowIfCancellationRequested(); Load(modelPath);
+                cancellationToken.ThrowIfCancellationRequested();ApplyThreadLimit();Load(modelPath);
                 var samples = Read16kMonoWave(waveFile, cancellationToken);
                 var options = Native.DefaultOptions();
                 // The native default is false and actively lowercases/strips self-punctuating TDT output.
@@ -224,6 +238,7 @@ public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEng
         return whisper;
     }
     public void ConfigureHotwords(IEnumerable<string?>? words) => parakeet.ConfigureHotwords(words);
+    public void ConfigureParakeetThreads(int threads)=>parakeet.CpuThreads=threads;
     public async Task WarmAsync(string modelPath,CancellationToken cancellationToken)=>
         await UseAsync(modelPath,async engine=>{await engine.WarmAsync(modelPath,cancellationToken);return true;},cancellationToken);
     public Task<TranscriptionResult> TranscribeAsync(string waveFile,string modelPath,string language,string prompt,bool keepLoaded,CancellationToken cancellationToken)=>

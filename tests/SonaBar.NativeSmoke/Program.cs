@@ -6,6 +6,46 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==2&&args[0]=="--spoken-action-check")
+{
+    using var service=new LocalGrammarService();var rows=new List<object>();
+    foreach(var source in new[]{"Morgen treffen wir uns um 10 Uhr. Ich will diesen Text auf Englisch haben.","Ich möchte dass es klappt. Korrigiere die Grammatik.","Ich brauche eine kurze Erklärung für GitHub. Mach daraus einen professionellen Prompt."})
+    {
+        var request=SpokenInstructions.Parse(source);var watch=System.Diagnostics.Stopwatch.StartNew();
+        var result=await service.TransformAsync(request,"qwen3.5:4b",["GitHub"],TimeSpan.FromSeconds(30),true,default);watch.Stop();
+        rows.Add(new{source,request,result,milliseconds=watch.Elapsed.TotalMilliseconds});
+    }
+    await File.WriteAllTextAsync(args[1],JsonSerializer.Serialize(new{scope="Explicit local CPU-only transformations on public test text. No microphone or insertion claim.",rows},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+if(args.Length==3&&args[0]=="--spoken-audio-check")
+{
+    using var models=new ModelManager();var model=models.Catalog.Single(x=>x.Id=="parakeet-tdt-0.6b-v3");
+    if(!models.IsInstalled(model))throw new InvalidOperationException("Existing installed Parakeet required.");
+    using var engine=new ParakeetEngine{CpuThreads=4};await engine.WarmAsync(models.PathFor(model),default);
+    var watch=System.Diagnostics.Stopwatch.StartNew();var result=await engine.TranscribeAsync(args[1],models.PathFor(model),"auto","",true,default);watch.Stop();
+    await File.WriteAllTextAsync(args[2],JsonSerializer.Serialize(new{scope="Synthetic command speech; not a natural-speech or end-to-end insertion test.",raw=result.Text,request=SpokenInstructions.Parse(result.Text),recognitionMs=watch.Elapsed.TotalMilliseconds},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+if(args.Length is 3 or 4&&args[0]=="--thread-benchmark")
+{
+    using var models=new ModelManager();var model=models.Catalog.Single(x=>x.Id=="parakeet-tdt-0.6b-v3");
+    if(!models.IsInstalled(model))throw new InvalidOperationException("Installed Parakeet required; no download.");
+    var requested=args.Length==4?new[]{int.Parse(args[3])}:new[]{4,2,1};
+    using var engine=new ParakeetEngine{CpuThreads=requested[0]};await engine.WarmAsync(models.PathFor(model),default);
+    await engine.TranscribeAsync(args[1],models.PathFor(model),"auto","",true,default);
+    var rows=new List<object>();
+    foreach(var threads in requested)
+    {
+        engine.CpuThreads=threads;using var sampler=new ResourceSampler();await Task.Delay(400);sampler.BeginMeasurement();var watch=System.Diagnostics.Stopwatch.StartNew();
+        var result=await engine.TranscribeAsync(args[1],models.PathFor(model),"auto","",true,default);watch.Stop();
+        rows.Add(new{requestedThreads=threads,effectiveThreads=engine.EffectiveCpuThreads,recognitionMs=watch.Elapsed.TotalMilliseconds,text=result.Text,resources=sampler.Finish()});
+    }
+    await engine.UnloadAsync(default);
+    await File.WriteAllTextAsync(args[2],JsonSerializer.Serialize(new{audioSeconds=AudioDuration(args[1]),scope="One warmup then one warm recognition per thread setting. Same loaded CPU model and audio. No capture, LLM, processing or insertion claim; VRAM scope is this native profiler process only.",rows},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+if(args.Length==4&&args[0]=="--sample-process")
+{
+    using var sampler=new ResourceSampler(int.Parse(args[1]));await Task.Delay(TimeSpan.FromSeconds(Math.Clamp(int.Parse(args[2]),1,60)));await File.WriteAllTextAsync(args[3],JsonSerializer.Serialize(sampler.Finish(),new JsonSerializerOptions{WriteIndented=true}));return;
+}
 if(args.Length==2&&args[0]=="--statistics-audit")
 {
     var data=new SonaBar.Storage.HistoryRepository().Insights();

@@ -102,6 +102,9 @@ public sealed class AppSettings
     public ProcessingDevice ProcessingDevice { get; set; } = ProcessingDevice.Automatic;
     /// <summary>Whisper recognition threads. Zero selects a safe automatic value.</summary>
     public int CpuThreads { get; set; }
+    public int ParakeetThreads {get;set;}=4;
+    public int QuietParakeetThreads {get;set;}=2;
+    public int SpokenActionTimeoutSeconds {get;set;}=30;
     /// <summary>Push-to-talk recordings shorter than this are discarded. Zero disables the guard.</summary>
     public int MinHoldMs { get; set; }
     public string? MicrophoneId { get; set; }
@@ -161,6 +164,9 @@ public sealed class AppSettings
         if(!Enum.IsDefined(Clipboard)||!Enum.IsDefined(ProcessingDevice)||Theme is not ("System" or "Light" or "Dark"))throw new InvalidDataException("Invalid app preferences.");
         // Keep hand-edited files safe instead of rejecting them for a value the UI can clamp.
         CpuThreads = Math.Clamp(CpuThreads, 0, Math.Max(1, Environment.ProcessorCount));
+        ParakeetThreads=Math.Clamp(ParakeetThreads,1,Math.Min(8,Environment.ProcessorCount));
+        QuietParakeetThreads=Math.Clamp(QuietParakeetThreads,1,Math.Min(2,ParakeetThreads));
+        SpokenActionTimeoutSeconds=Math.Clamp(SpokenActionTimeoutSeconds,5,60);
         MinHoldMs = Math.Clamp(MinHoldMs, 0, 2000);
         LocalGrammarTimeoutSeconds=Math.Clamp(LocalGrammarTimeoutSeconds,1,30);
         TypingWordsPerMinute=Math.Clamp(TypingWordsPerMinute,10,300);

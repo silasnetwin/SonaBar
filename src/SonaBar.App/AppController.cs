@@ -47,7 +47,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public string ProcessingSummary => SpeechEngineName switch
     {
         "Whisper" => WhisperProcessingSummary() + " · " + (Settings.CpuThreads > 0 ? $"{Settings.CpuThreads} threads" : "auto threads"),
-        "NeMo-Speech.cpp" => "CPU only · engine-managed threads",
+        "NeMo-Speech.cpp" => $"CPU only · {(Settings.QuietMode?Settings.QuietParakeetThreads:Settings.ParakeetThreads)} Parakeet workers",
         "Qwen3-ASR" => "CPU sidecar · engine-managed threads",
         _ => ProcessingDeviceInfo.Label(Settings.ProcessingDevice)
     };
@@ -122,7 +122,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         WhisperEngine.ConfigureBackend(Settings.QuietMode?ProcessingDevice.Cpu:Settings.ProcessingDevice,
             Settings.QuietMode?Math.Min(2,Settings.CpuThreads==0?2:Settings.CpuThreads):Settings.CpuThreads);
         LocalEnhancementEngine.ConfigureBackend(Settings.ProcessingDevice);
-        if (Speech is TranscriptionEngineRouter router) router.ConfigureHotwords(Settings.CustomWords);
+        var parakeetThreads=Settings.QuietMode?Settings.QuietParakeetThreads:Settings.ParakeetThreads;
+        if (Speech is TranscriptionEngineRouter router){router.ConfigureHotwords(Settings.CustomWords);router.ConfigureParakeetThreads(parakeetThreads);}
+        else if(Speech is ParakeetEngine parakeet)parakeet.CpuThreads=parakeetThreads;
         Changed(nameof(EffectiveSpeechModelDefinition));
         Changed(nameof(SpeechModelName));
         Changed(nameof(SpeechEngineName));
@@ -749,9 +751,26 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             enhancementStarted?.Invoke();enhancementCompleted?.Invoke();
             return OutputPipeline.Format(request.Content,request.Action==SpokenAction.Lowercase?OutputCasing.Lowercase:OutputCasing.Uppercase);
         }
+        if(request.Action==SpokenAction.RemoveFillers)
+        {
+            enhancementStarted?.Invoke();
+            try{return OutputPipeline.Format(SpeechCleanup.AddSentencePunctuation(SpeechCleanup.RemoveUnambiguousFillers(request.Content)),Settings.OutputCasing);}
+            finally{enhancementCompleted?.Invoke();}
+        }
         // Ordinary dictation stays on the fast deterministic path. The writing model starts only
         // for an explicit transformation or a user-initiated cleanup of an existing result.
         var needsEditor=forceWritingCleanup||request.Action!=SpokenAction.None;
+        if(request.Action!=SpokenAction.None&&!Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
+        {
+            enhancementStarted?.Invoke();Readiness=new(ReadinessStage.ApplyingCommand);Status=StatusFor(request.Action);
+            try
+            {
+                var result=await localGrammar.TransformAsync(request,Settings.LocalGrammarModel,Settings.CustomWords.ToArray(),TimeSpan.FromSeconds(Settings.SpokenActionTimeoutSeconds),Settings.QuietMode||Settings.ProcessingDevice==ProcessingDevice.Cpu,token);
+                if(!result.Applied)processingNotice=result.Status+" Original content kept; the command was not inserted.";
+                return OutputPipeline.Format(result.Applied?result.Text:SpeechCleanup.AddSentencePunctuation(request.Content),Settings.OutputCasing);
+            }
+            finally{enhancementCompleted?.Invoke();}
+        }
         // Ordinary dictation never waits for Ollama. Legacy LocalGrammarEnabled is
         // retained for settings compatibility; model correction is explicit review only.
         if(needsEditor&&Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
@@ -760,14 +779,17 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             if(Machine.State==OperationState.Transcribing)Machine.Move(OperationState.Enhancing);
             Readiness=new(ReadinessStage.ApplyingCommand);
             Status=StatusFor(request.Action);
+            using var editDeadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+            if(request.Action!=SpokenAction.None)editDeadline.CancelAfter(TimeSpan.FromSeconds(Settings.SpokenActionTimeoutSeconds));
             try
             {
-                var revised=request.Action==SpokenAction.Translate?await TranslateAsync(request.Content,request.Language!,token):await EnhanceAsync(request.Content,InstructionFor(request,app,windowTitle),token);
+                var revised=request.Action==SpokenAction.Translate?await TranslateAsync(request.Content,request.Language!,editDeadline.Token):await EnhanceAsync(request.Content,InstructionFor(request,app,windowTitle),editDeadline.Token);
                 if(request.Action==SpokenAction.None?OutputPipeline.IsConservativeEdit(request.Content,revised):OutputPipeline.AcceptsSpokenEdit(request.Action,request.Content,revised))text=revised;
-                else if(request.Action!=SpokenAction.None)throw new InvalidDataException("The requested edit changed protected details. Nothing was inserted; your transcript is available to copy.");
+                else if(request.Action!=SpokenAction.None){text=SpeechCleanup.AddSentencePunctuation(request.Content);processingNotice="The requested edit changed protected details. Original content kept.";}
                 else processingNotice="Original text kept: the edit changed details.";
             }
-            catch(Exception error)when(error is not OperationCanceledException){SafeLog.Write("TextProcessing",error);if(request.Action!=SpokenAction.None)throw new InvalidOperationException("The requested edit could not be completed. Nothing was inserted; your transcript is available to copy.",error);processingNotice="Local editing failed — original text kept";}
+            catch(OperationCanceledException)when(!token.IsCancellationRequested&&request.Action!=SpokenAction.None){text=SpeechCleanup.AddSentencePunctuation(request.Content);processingNotice="Local editing timed out. Original content kept; the command was not inserted.";}
+            catch(Exception error)when(error is not OperationCanceledException){SafeLog.Write("TextProcessing",error);text=request.Action!=SpokenAction.None?SpeechCleanup.AddSentencePunctuation(request.Content):text;processingNotice="Local editing failed — original content kept; the command was not inserted.";}
             finally { enhancementCompleted?.Invoke(); }
         }
         else
@@ -820,6 +842,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         SpokenAction.ProfessionalEmail=>"Writing your email…",
         SpokenAction.Friendly=>"Rewriting friendlier…",
         SpokenAction.SpellingOnly=>"Correcting spelling…",
+        SpokenAction.Grammar=>"Correcting grammar locally…",
+        SpokenAction.Format=>"Improving formatting…",
+        SpokenAction.Shorten=>"Shortening locally…",
         SpokenAction.Summarize=>"Summarizing…",
         SpokenAction.RemoveFillers=>"Removing fillers…",
         _=>"Polishing your words…"

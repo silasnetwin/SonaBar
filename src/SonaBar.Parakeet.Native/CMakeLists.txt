@@ -28,6 +28,24 @@ endif()
 
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/../../third_party/NeMo-Speech.cpp ${CMAKE_CURRENT_BINARY_DIR}/nemo-speech)
 
+# Keep the pinned submodule clean. Generate one reviewed source override replacing
+# the upstream fixed four-thread compute call with a process-local atomic setting.
+set(_runtime_dir "${CMAKE_CURRENT_LIST_DIR}/../../third_party/NeMo-Speech.cpp/src/runtime/ggml")
+get_filename_component(_runtime_dir "${_runtime_dir}" ABSOLUTE)
+file(READ "${_runtime_dir}/session.cpp" _session_source)
+set(_fixed_call "ggml_graph_compute_helper_async(sched.get(), cr.gf, 4)")
+string(FIND "${_session_source}" "${_fixed_call}" _call_position)
+if(_call_position LESS 0)
+    message(FATAL_ERROR "Pinned NeMo compute call changed; review thread-control override.")
+endif()
+string(REPLACE "${_fixed_call}" "ggml_graph_compute_helper_async(sched.get(), cr.gf, sonabar_parakeet_get_threads())" _session_source "${_session_source}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sonabar-session.cpp" "extern \"C\" int sonabar_parakeet_get_threads();\n${_session_source}")
+get_target_property(_runtime_sources nemo_speech_runtime_ggml SOURCES)
+list(REMOVE_ITEM _runtime_sources "${_runtime_dir}/session.cpp")
+list(APPEND _runtime_sources "${CMAKE_CURRENT_BINARY_DIR}/sonabar-session.cpp")
+set_property(TARGET nemo_speech_runtime_ggml PROPERTY SOURCES "${_runtime_sources}")
+target_sources(nemo_speech_asr PRIVATE "${CMAKE_CURRENT_LIST_DIR}/thread_control.cpp")
+
 # NeMo's C ABI target points its build interface at ${CMAKE_SOURCE_DIR}/include,
 # which is correct when NeMo is the top-level project. In this wrapper the public
 # headers live in the submodule, so add that directory explicitly.
