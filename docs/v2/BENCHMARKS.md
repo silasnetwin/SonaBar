@@ -78,3 +78,6 @@ German synthetic 7.41 s: Parakeet normal 907 ms recognition; Whisper Small norma
 # Time Saved application sample — 27 November 2026
 
 Newly launched development build: 20.05 seconds observed idle, zero measurable process CPU-time delta, 184.52–184.56 MiB working set. No recording starts during this interval. Raw: `artifacts/v2/timing-idle.json`. No fresh speech/insertion/VRAM benchmark; do not compare this different initialization state directly to the previous process or claim a model improvement. See TIME_SAVED.md for the new timing calculation and verification scope.
+# German language-option diagnosis — 27 November 2026
+
+See GERMAN_LANGUAGE_DIAGNOSIS.md and `artifacts/v2/language-{german,mixed}.json` for eight actual CPU calls on two synthetic fixtures. Native Parakeet output was identical under auto/de. Ordinary cleanup took 0.51–8.41 ms; no model-based correction ran. Short synthetic German was correct in both engines; the supplied real-world error was not reproduced. Both engines heard the German synthetic voice's Build as Bild. These fixtures do not establish natural speech quality, a preferred-language accuracy gain, live insertion latency or CPU/RAM/VRAM improvements. No fresh microphone sample or new model download.

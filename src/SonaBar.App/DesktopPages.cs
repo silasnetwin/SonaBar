@@ -175,7 +175,8 @@ public sealed partial class MainWindow
         foreach(var (value,label) in values){var number=Ui.Text(value,24);number.Margin=new Thickness(0,0,0,8);var card=InsightCard(Ui.Stack(number,Ui.Text(label,13,true)));card.Margin=new Thickness(0,0,8,0);if(label=="Text improvements")card.ToolTip="Outputs changed by text processing. Legacy totals include meeting and file transcription improvements.";metrics.Children.Add(card);}
         var columns=new Grid();columns.ColumnDefinitions.Add(new ColumnDefinition());columns.ColumnDefinitions.Add(new ColumnDefinition());
         var usage=new StackPanel();usage.Children.Add(Ui.Text(voice?"Your languages":"Desktop usage",16));
-        var groups=totals.GroupBy(x=>voice?x.Language:x.Application).Select(g=>(Name:voice?g.Key:ApplicationLabel(g.Key),Words:g.Sum(x=>x.Words))).OrderByDescending(x=>x.Words).ToArray();
+        if(voice)usage.ToolTip="Language metadata is supplied by the ASR engine. Parakeet does not report language IDs. Older records may reflect a selected language instead of detected evidence.";
+        var groups=totals.GroupBy(x=>voice?x.Language:x.Application).Select(g=>(Name:voice?(g.Key=="auto"?"Not reported by engine":g.Key):ApplicationLabel(g.Key),Words:g.Sum(x=>x.Words))).OrderByDescending(x=>x.Words).ToArray();
         foreach(var group in groups.Length>0?groups:voice?Array.Empty<(string,long)>():new[]{("AI prompts",0L),("Documents",0L),("Messages",0L),("Other tasks",0L)})
         {
             var percent=words>0?100d*group.Item2/words:0;

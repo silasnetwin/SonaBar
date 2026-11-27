@@ -263,6 +263,17 @@ public partial class App : Application
             if(e.Args.Contains("--smoke-local-grammar"))await grammarWindow.CheckAsync();
             foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(grammarWindow,Path.Combine(Brand.DataRoot,"full-grammar-review-"+theme+".png"));}
             grammarWindow.Close();
+            var comparisonWindow=new RecognitionComparisonWindow(controller){Owner=window};comparisonWindow.Show();
+            foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(comparisonWindow,Path.Combine(Brand.DataRoot,"full-recognition-comparison-"+theme+".png"));}
+            comparisonWindow.Close();
+            var savedModel=controller.Settings.SpeechModel;var savedCustom=controller.Settings.UseCustomSpeechModel;var savedAuto=controller.Settings.AutoQuality;
+            controller.Settings.SpeechModel="parakeet-tdt-0.6b-v3";controller.Settings.UseCustomSpeechModel=true;controller.Settings.AutoQuality=false;
+            window.Navigate("Languages");await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);window.UpdateLayout();
+            var parakeetLanguageDisabled=Controls<ComboBox>(window).Any(x=>!x.IsEnabled)&&Controls<TextBlock>(window).Any(x=>x.Text.Contains("cannot prioritize or force German"));
+            foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-parakeet-language-"+theme+".png"));}
+            controller.Settings.SpeechModel=savedModel;controller.Settings.UseCustomSpeechModel=savedCustom;controller.Settings.AutoQuality=savedAuto;
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"language-controls-check.json"),System.Text.Json.JsonSerializer.Serialize(new{parakeetLanguageDisabled}));
+            if(!parakeetLanguageDisabled)throw new InvalidOperationException("Parakeet language controls overstate model capability.");
             await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"speech-ui-check.json"),System.Text.Json.JsonSerializer.Serialize(new{packRestored,grammarRequested=e.Args.Contains("--smoke-local-grammar")}));
             window.Width=760;window.Height=640;
             foreach(var destination in new[]{"Overview","Statistics","General"})

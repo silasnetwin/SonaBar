@@ -39,6 +39,10 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public string SpeechEngineName => EffectiveSpeechModelDefinition?.Engine ?? "Unknown";
     public bool SpeechSupportsCpuThreads => SpeechEngineName == "Whisper";
     public bool SpeechSupportsGpu => SpeechEngineName == "Whisper";
+    public bool SpeechSupportsLanguageSelection=>SpeechEngineName!="NeMo-Speech.cpp";
+    public string SpeechLanguageSummary=>SpeechSupportsLanguageSelection
+        ?"Select German to guide recognition, or Automatic for multilingual speech. Technical English terms are not translated by cleanup."
+        :"Parakeet recognizes multiple languages jointly. This model cannot prioritize or force German, and does not report a detected language. Use the installed Whisper model explicitly if you need a German decoding hint.";
     /// <summary>An honest summary of what the selected engine can do with this PC's CPU and GPU.</summary>
     public string ProcessingSummary => SpeechEngineName switch
     {
@@ -135,7 +139,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     private bool pushToTalkRelease;
     private long pushToTalkHeldMs;
     private Task speechWarmup=Task.CompletedTask;
-    private readonly LocalGrammarService localGrammar=new();
+    private readonly LocalGrammarService localGrammar;
     private Task preparationTask=Task.CompletedTask;
     private RecordingOverlay? overlay;
     private string status = "Ready when you are", lastText = "";
@@ -152,6 +156,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public bool Busy => starting || Machine.State is not OperationState.Idle;
     public bool Paused { get; set; }
     public string LastSpeechModel {get;private set;}="";
+    public string LastRequestedSpeechLanguage {get;private set;}="";
+    public string LastReportedSpeechLanguage {get;private set;}="";
     public string LastOriginal {get;private set;}="";
     public bool CanUndo=>insertion.LastReceipt is not null;
     public string ModelPreparation {get;private set;}="";
@@ -168,8 +174,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>The measured time from the end of speech to confirmed insertion. Empty until a dictation succeeds.</summary>
     public string LastDictationLatency {get;private set;}="";
     public event PropertyChangedEventHandler? PropertyChanged;
-    public AppController(AppSettings settings, SettingsStore settingsStore, HistoryRepository history, ModelManager models, AudioCaptureService audio, ITranscriptionEngine speech, IEnhancementEngine enhancement, ClipboardService clipboard, TextInsertionService insertion, GlobalHotkeyService hotkeys, AudioDucker ducker)
+    public AppController(AppSettings settings, SettingsStore settingsStore, HistoryRepository history, ModelManager models, AudioCaptureService audio, ITranscriptionEngine speech, IEnhancementEngine enhancement, ClipboardService clipboard, TextInsertionService insertion, GlobalHotkeyService hotkeys, AudioDucker ducker,LocalGrammarService? grammar=null)
     {
+        localGrammar=grammar??new LocalGrammarService();
         Settings = settings; SettingsStore = settingsStore; History = history; Models = models; Audio = audio; Speech = speech; Enhancement = enhancement; Clipboard = clipboard; this.insertion = insertion; this.hotkeys = hotkeys; this.ducker = ducker;
         hotkeys.ExpandTypedSnippet = snippet =>
         {
@@ -499,6 +506,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     using var priority=new InferencePriorityScope(Settings.QuietMode);
                     var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded&&!Settings.QuietMode, token);
                     LastSpeechModel=model.Id;
+                    LastRequestedSpeechLanguage=language;LastReportedSpeechLanguage=result.Language;
+                    SafeLog.WriteDiagnostic("SpeechLanguage",("requested",language),("reported",result.Language),("model",model.Id));
                     if(model.Id!=EffectiveSpeechModel)Status="Using "+model.Name+" while the preferred model is unavailable";
                     return result;
                 }
@@ -666,7 +675,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         try { await action(operation.Token); }
         finally { Reset(); }
     }
-    public void SetResult(string text) { insertion.ForgetReceipt();target=null;LastOriginal=text;LastText=text;Changed(nameof(CanUndo)); }
+    public void SetResult(string text) { insertion.ForgetReceipt();target=null;LastOriginal=text;LastText=text;LastSpeechModel="";LastRequestedSpeechLanguage="";LastReportedSpeechLanguage="";Changed(nameof(CanUndo)); }
     public async void Cancel()
     {
 #if SONABAR_DEVELOPMENT
@@ -738,13 +747,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         // Ordinary dictation stays on the fast deterministic path. The writing model starts only
         // for an explicit transformation or a user-initiated cleanup of an existing result.
         var needsEditor=forceWritingCleanup||request.Action!=SpokenAction.None;
-        if(!needsEditor&&!literal&&Settings.LocalGrammarEnabled&&!Settings.QuietMode)
-        {
-            enhancementStarted?.Invoke();
-            var correction=await PreviewLocalGrammarAsync(text,token);
-            if(correction.AutomaticSafe)text=correction.Candidate;
-            enhancementCompleted?.Invoke();
-        }
+        // Ordinary dictation never waits for Ollama. Legacy LocalGrammarEnabled is
+        // retained for settings compatibility; model correction is explicit review only.
         if(needsEditor&&Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
         {
             enhancementStarted?.Invoke();

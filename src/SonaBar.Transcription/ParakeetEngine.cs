@@ -67,7 +67,9 @@ public sealed class ParakeetEngine : ITranscriptionEngine
                             if (!string.IsNullOrWhiteSpace(word)) words.Add(new(TimeSpan.FromMilliseconds(Native.ResultWordStart(result, UIntPtr.Zero, (UIntPtr)index)), TimeSpan.FromMilliseconds(Native.ResultWordEnd(result, UIntPtr.Zero, (UIntPtr)index)), word));
                         }
                         var segments = words.Count == 0 ? (string.IsNullOrWhiteSpace(text) ? [] : [new TranscriptSegment(TimeSpan.Zero, TimeSpan.FromSeconds(samples.Length / 16_000d), TextProcessing.Clean(text))]) : words;
-                        var detected = DetectedLanguage(result) ?? language;
+                        // A requested language is not detection evidence. This pinned
+                        // non-prompted TDT model normally supplies no language IDs.
+                        var detected = DetectedLanguage(result) ?? "auto";
                         return new TranscriptionResult(TextProcessing.Clean(text), detected, TimeSpan.FromSeconds(samples.Length / 16_000d), segments);
                     }
                     finally { if (result != IntPtr.Zero) Native.DestroyResult(result); }
@@ -209,6 +211,8 @@ public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEng
     {
         var engine = Select(modelPath);
         if (engine is QwenEngine) return QwenLanguages.IsSupported(language) ? language : "auto";
+        // Preserve supported codes for native postprocessing. The UI must not
+        // describe this as acoustic language conditioning for Parakeet v3.
         if (engine is ParakeetEngine && language != "auto" && !engine.Capabilities.Languages.Contains(language, StringComparer.OrdinalIgnoreCase)) return "auto";
         return language;
     }

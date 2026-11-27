@@ -34,7 +34,7 @@ public sealed class GrammarPreviewWindow : ThemedWindow
         };
         var run=Ui.AsyncButton("Correct locally",CheckAsync,true);
         Content=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=new StackPanel{Margin=new Thickness(24),Children=
-        {Ui.Text("Keep your meaning. Review the changes.",22),Ui.Text("Automatic correction accepts only punctuation and capitalization changes. Review spelling or wording changes here before copying.",13,true),
+        {Ui.Text("Keep your meaning. Review the changes.",22),Ui.Text("Dictation uses lightweight rules. This explicit local model review can change spelling and wording; inspect the result before copying.",13,true),
         Ui.Card(Ui.Text("Original",16),source),Ui.Row(run,Ui.Button("Cancel",()=>cancellation.Cancel())),status,
         Ui.Card(Ui.Text("Corrected",16),result,copy)}}};
         Closed+=(_,_)=>{cancellation.Cancel();cancellation.Dispose();};

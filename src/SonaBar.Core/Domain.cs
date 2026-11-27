@@ -87,6 +87,7 @@ public sealed class AppSettings
     public bool ShowSuccessConfirmation {get;set;}
     public bool SelectionActions { get; set; } = true;
     public bool RemoveFillers { get; set; }
+    /// <summary>Legacy preference retained for file compatibility. Model grammar is review-only.</summary>
     public bool LocalGrammarEnabled {get;set;}
     public string LocalGrammarModel {get;set;}="qwen3.5:4b";
     public int LocalGrammarTimeoutSeconds {get;set;}=10;

@@ -6,6 +6,29 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==3&&args[0]=="--diagnose-language")
+{
+    using var models=new ModelManager();var rows=new List<object>();
+    foreach(var modelId in new[]{"parakeet-tdt-0.6b-v3","small"})
+    {
+        var model=models.Catalog.Single(x=>x.Id==modelId);
+        if(!models.IsInstalled(model))throw new InvalidOperationException("Installed models only; no download.");
+        WhisperEngine.ConfigureBackend(ProcessingDevice.Cpu,2);
+        using ITranscriptionEngine engine=modelId=="small"?new WhisperEngine():new ParakeetEngine();
+        await engine.WarmAsync(models.PathFor(model),default);
+        foreach(var requestedLanguage in new[]{"auto","de"})
+        {
+            var watch=System.Diagnostics.Stopwatch.StartNew();
+            var result=await engine.TranscribeAsync(args[1],models.PathFor(model),requestedLanguage,"",true,default);watch.Stop();
+            var cleanupWatch=System.Diagnostics.Stopwatch.StartNew();
+            var processed=OutputPipeline.Prepare(result.Text,new AppSettings{CorrectObviousMistakes=true,AutomaticPunctuation=true,RemoveFillers=true,CustomWords=["GitHub","PowerShell","Codex","Unreal Engine"]});cleanupWatch.Stop();
+            rows.Add(new{model=modelId,requestedLanguage,reportedLanguage=result.Language,raw=result.Text,processed,recognitionMs=watch.Elapsed.TotalMilliseconds,cleanupMs=cleanupWatch.Elapsed.TotalMilliseconds});
+        }
+        await engine.UnloadAsync(default);
+    }
+    await File.WriteAllTextAsync(args[2],JsonSerializer.Serialize(new{scope="One warm CPU call per engine/language. Direct calls deliberately bypass routing to test whether a German option changes decoding. Fixed public vocabulary; no LLM. Synthetic audio is not user recording evidence.",rows},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+
 if(args.Length==4&&args[0]=="--score-profile")
 {
     var reference=await File.ReadAllTextAsync(args[1]);
