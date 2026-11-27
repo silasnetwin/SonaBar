@@ -6,16 +6,18 @@ namespace SonaBar.App;
 
 public sealed partial class MainWindow
 {
-    private string savingsPeriod="This week";
-    private UIElement BuildTimeSavingsCard()
+    private string savingsPeriod="All time";
+    private DateOnly? savingsCustomStart,savingsCustomEnd;
+    private SavingsRange CurrentSavingsRange()=>savingsPeriod=="Custom"?new(savingsCustomStart??DateOnly.FromDateTime(DateTime.Today.AddDays(-6)),savingsCustomEnd??DateOnly.FromDateTime(DateTime.Today)):SavingsRange.For(savingsPeriod,DateOnly.FromDateTime(DateTime.Today));
+    private UIElement BuildTimeSavingsCard(bool initiallyExpanded=false)
     {
         var today=DateOnly.FromDateTime(DateTime.Today);
         var days=c.History.TimeSavingsDays();
         var result=Ui.Text("—",28);var coverage=Ui.Text("",12,true);var comparison=Ui.Text("",12,true);
         AutomationProperties.SetName(result,"Estimated time saved value");AutomationProperties.SetName(coverage,"Time saved measurement coverage");
         var chart=new StackPanel();
-        var from=Ui.Input(today.AddDays(-6).ToString("yyyy-MM-dd"));from.Width=120;
-        var through=Ui.Input(today.ToString("yyyy-MM-dd"));through.Width=120;
+        var from=Ui.Input((savingsCustomStart??today.AddDays(-6)).ToString("yyyy-MM-dd"));from.Width=120;
+        var through=Ui.Input((savingsCustomEnd??today).ToString("yyyy-MM-dd"));through.Width=120;
         from.Height=through.Height=34;from.Margin=new Thickness(8,0,12,0);through.Margin=new Thickness(8,0,0,0);
         AutomationProperties.SetName(from,"Start date, year-month-day");AutomationProperties.SetName(through,"End date, year-month-day");
         var custom=Ui.Row(Ui.Text("From",12,true),from,Ui.Text("Through",12,true),through);
@@ -34,6 +36,7 @@ public sealed partial class MainWindow
                    !DateOnly.TryParseExact(through.Text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var last)||first>last||last>today)
                 {result.Text="—";coverage.Text="Enter a valid date range through today: YYYY-MM-DD.";comparison.Text="";return;}
                 range=new(first,last);
+                savingsCustomStart=first;savingsCustomEnd=last;
             }
             else range=SavingsRange.For(savingsPeriod,today);
             var estimate=TimeSavings.Calculate(days,range,c.Settings.TypingWordsPerMinute);
@@ -41,6 +44,7 @@ public sealed partial class MainWindow
             coverage.Text=estimate.MeasuredDictations==0?"No timed dictations in this period. New confirmed dictations will appear here.":
                 $"{estimate.MeasuredDictations:N0} timed dictations · {estimate.MeasuredWords:N0} words · {estimate.MissingDictations:N0} known untimed dictations excluded";
             if(estimate.MeasuredDictations==0&&estimate.MissingDictations>0)coverage.Text+=$" {estimate.MissingDictations:N0} untimed dictations excluded.";
+            if(!InsightsMetrics.HasEnoughSavingsData(estimate))coverage.Text="Collecting data · measured estimate shown above. At least 10 timed dictations and 100 words are required for a headline. "+coverage.Text;
             var length=range.End.DayNumber-range.Start.DayNumber+1;
             comparison.Text="";
             if(estimate.MeasuredDictations>0&&range.Start.DayNumber>=length)
@@ -78,7 +82,7 @@ public sealed partial class MainWindow
         {
             if(!int.TryParse(baseline.Text,out var wpm)||wpm is <10 or >300){coverage.Text="Choose a typing speed from 10 to 300 words per minute.";return;}
             var old=c.Settings.TypingWordsPerMinute;
-            try{c.Settings.TypingWordsPerMinute=wpm;c.SaveSettings();Refresh();}
+            try{c.Settings.TypingWordsPerMinute=wpm;SaveInsightsPreferences();Refresh();}
             catch{c.Settings.TypingWordsPerMinute=old;throw;}
         });
         save.Height=34;save.VerticalAlignment=VerticalAlignment.Top;
@@ -86,7 +90,7 @@ public sealed partial class MainWindow
         var details=Ui.Stack(Ui.Text("Successfully inserted words ÷ personal typing speed − the measured start-to-insertion interval. Overlapping recording and processing count once. Negative means slower than typing. Older untimed totals are not reconstructed.",12,true),
             Ui.Row(Ui.Text("Typing speed (WPM)",12,true),baseline,save),Ui.Text("Monthly estimates · timed dictations only · slower ← 0 → saved",12,true),chart,
             Ui.Text("Dates use the PC’s local calendar day at delivery. Transcript history can remain off.",12,true));
-        details.Visibility=Visibility.Collapsed;
+        details.Visibility=initiallyExpanded?Visibility.Visible:Visibility.Collapsed;
         var expand=Ui.Button("Calculation & monthly history",()=>details.Visibility=details.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible);
         AutomationProperties.SetHelpText(expand,"Show or hide the formula, personal typing-speed baseline and six monthly estimates.");
         var header=new DockPanel{Margin=new Thickness(0,0,0,12)};DockPanel.SetDock(period,Dock.Right);header.Children.Add(period);

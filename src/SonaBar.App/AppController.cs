@@ -457,10 +457,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                 var assumed=insertion.LastDeliveryAssumed;
                 checkConfirmed=!assumed;
                 overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
-                double? measuredElapsed;lock(timingGate)measuredElapsed=dictationTimings.TryGetValue("T11",out var verifiedAt)?verifiedAt.TotalSeconds:null;
+                double? measuredElapsed;double? processingSeconds;
+                lock(timingGate)
+                {
+                    measuredElapsed=dictationTimings.TryGetValue("T11",out var verifiedAt)&&dictationTimings.TryGetValue("T0",out var startedAt)?(verifiedAt-startedAt).TotalSeconds:null;
+                    processingSeconds=dictationTimings.TryGetValue("T3",out var stoppedAt)&&measuredElapsed.HasValue?(verifiedAt-stoppedAt).TotalSeconds:null;
+                }
                 var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel)
-                    {ElapsedSeconds=measuredElapsed,DeliveryId=dictationDeliveryId};
-                if(!assumed)await Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
+                    {ElapsedSeconds=measuredElapsed,ProcessingSeconds=processingSeconds,DeliveryId=dictationDeliveryId};
+                if(!assumed)await Task.Run(()=>{try{History.AddDeliveredDictation(historyEntry,DeliveryOutcome.Confirmed,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }
             else CompleteTimings(false);
             Changed(nameof(CanUndo));

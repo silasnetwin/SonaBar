@@ -159,6 +159,17 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--smoke-insights-data"))
+            {
+                window.Title="SonaBar · DEVELOPMENT PREVIEW — scripted statistics";
+                for(var i=0;i<30;i++)
+                {
+                    var text="one two three four five six seven eight nine ten eleven twelve";
+                    var entry=new HistoryEntry(0,new DateTimeOffset(DateTime.Today.AddDays(-i).AddHours(12)),text,i%3==0?text.ToUpperInvariant():text,6,"de",new[]{"chrome.exe","Code.exe","DiscordCanary.exe"}[i%3],"controlled-test"){ElapsedSeconds=7.2,ProcessingSeconds=1.2,DeliveryId="insights-preview-"+i};
+                    controller.History.AddDeliveredDictation(entry,DeliveryOutcome.Confirmed,false);
+                }
+                controller.Settings.ApplicationCategories["Code.exe"]="Documents";controller.Settings.ApplicationCategories["DiscordCanary.exe"]="Personal messages";
+            }
             var content=(FrameworkElement)window.Content;content.Measure(new System.Windows.Size(430,660));content.Arrange(new Rect(0,0,430,660));content.UpdateLayout();
             // Every page is built and laid out, so a broken page is found by the smoke test
             // instead of when a user opens it for the first time.
@@ -224,33 +235,61 @@ public partial class App : Application
                 }
             }
             var personalWords=controller.Settings.CustomWords.ToArray();
+            window.Width=1060;window.Height=770;
             window.Navigate("Statistics");
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);window.UpdateLayout();
-            Controls<Button>(window).Single(x=>x.Content?.ToString()=="Calculation & monthly history").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.UpdateLayout();
-            var periodChoice=Controls<ComboBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Time saved period");
+            var dashboardScroller=Controls<ScrollViewer>(window).OrderByDescending(x=>x.ViewportHeight).First();
+            var dashboardOverflow=dashboardScroller.ScrollableHeight;
+            foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(200);WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-insights-v3-"+theme+".png"));}
+            var usageChoice=Controls<ComboBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Desktop usage view");usageChoice.SelectedItem="Categories";await Task.Delay(120);
+            WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-insights-v3-categories.png"));usageChoice.SelectedItem="Applications";
+            var insightsPeriod=Controls<ComboBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Insights period");insightsPeriod.SelectedItem="Today";window.UpdateLayout();await Task.Delay(160);
+            var collectingHeadline=Controls<TextBlock>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Estimated time saved value").Text=="Collecting data";
+            WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-insights-v3-collecting.png"));insightsPeriod.SelectedItem="All time";await Task.Delay(120);
+            ((FrameworkElement)window.Content).LayoutTransform=new ScaleTransform(1.25,1.25);window.UpdateLayout();await Task.Delay(120);
+            WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-insights-v3-ui-scale125.png"));((FrameworkElement)window.Content).LayoutTransform=Transform.Identity;window.UpdateLayout();
+            var controlledMetricsMatch=true;var categoryPersisted=true;
+            if(e.Args.Contains("--smoke-insights-data"))
+            {
+                var audit=controller.History.Insights();controlledMetricsMatch=audit.Lifetime.Sum(x=>x.Words)==360&&audit.Lifetime.Sum(x=>x.Dictations)==30&&audit.Verified.Sum(x=>x.Improved)==10&&Math.Abs(audit.Verified.Sum(x=>x.ProcessingSeconds)-36)<.001;
+                _=Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,new Action(()=>
+                {
+                    var categoryWindow=Application.Current.Windows.Cast<Window>().Single(x=>x.Title=="Application categories");categoryWindow.UpdateLayout();
+                    Controls<ComboBox>(categoryWindow).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Google Chrome").SelectedItem="Documents";
+                    WindowCapture.Save(categoryWindow,Path.Combine(Brand.DataRoot,"full-insights-category-editor.png"));
+                    Controls<Button>(categoryWindow).Single(x=>x.Content?.ToString()=="Save mappings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }));
+                Controls<Button>(window).Single(x=>x.Content?.ToString()=="Edit categories…").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                categoryPersisted=services.GetRequiredService<SettingsStore>().Load().ApplicationCategories.GetValueOrDefault("chrome.exe")=="Documents";
+            }
+            Controls<Button>(window).Single(x=>x.Content?.ToString()=="Details").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var savingsWindow=Application.Current.Windows.Cast<Window>().Single(x=>x.Title=="Time saved details"); savingsWindow.UpdateLayout();
+            var periodChoice=Controls<ComboBox>(savingsWindow).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Time saved period");
             periodChoice.SelectedItem="Custom";
-            var startDate=Controls<TextBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Start date, year-month-day");
+            var startDate=Controls<TextBox>(savingsWindow).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Start date, year-month-day");
             startDate.Text="invalid";
-            var customValidation=Controls<TextBlock>(window).Any(x=>x.Text.StartsWith("Enter a valid date range"));
+            var customValidation=Controls<TextBlock>(savingsWindow).Any(x=>x.Text.StartsWith("Enter a valid date range"));
             startDate.Text=DateTime.Today.AddDays(-6).ToString("yyyy-MM-dd");
-            var baseline=Controls<TextBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Personal typing speed in words per minute");
+            var baseline=Controls<TextBox>(savingsWindow).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Personal typing speed in words per minute");
             var originalBaseline=controller.Settings.TypingWordsPerMinute;
-            baseline.Text="57";Controls<Button>(window).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            baseline.Text="57";Controls<Button>(savingsWindow).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var baselinePersisted=services.GetRequiredService<SettingsStore>().Load().TypingWordsPerMinute==57;
-            baseline.Text=originalBaseline.ToString();Controls<Button>(window).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            window.UpdateLayout();
-            var compactFieldsVisible=Controls<TextBox>(window).Where(x=>new[]{"Start date, year-month-day","End date, year-month-day","Personal typing speed in words per minute"}.Contains(System.Windows.Automation.AutomationProperties.GetName(x)))
+            baseline.Text=originalBaseline.ToString();Controls<Button>(savingsWindow).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            savingsWindow.UpdateLayout();
+            var compactFieldsVisible=Controls<TextBox>(savingsWindow).Where(x=>new[]{"Start date, year-month-day","End date, year-month-day","Personal typing speed in words per minute"}.Contains(System.Windows.Automation.AutomationProperties.GetName(x)))
                 .All(x=>{var bounds=x.GetRectFromCharacterIndex(0);return !bounds.IsEmpty&&bounds.Height>0&&bounds.Y>=0&&bounds.Bottom<=x.ActualHeight;});
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);await Task.Delay(160);window.UpdateLayout();
-                WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-time-saved-details-"+theme+".png"));
-                var scroller=Controls<ScrollViewer>(window).First(x=>x.ScrollableHeight>100);scroller.ScrollToVerticalOffset(300);await Task.Delay(160);
-                WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-time-saved-history-"+theme+".png"));scroller.ScrollToTop();
+                WindowCapture.Save(savingsWindow,Path.Combine(Brand.DataRoot,"full-time-saved-details-"+theme+".png"));
+                var scroller=Controls<ScrollViewer>(savingsWindow).OrderByDescending(x=>x.ViewportHeight).First();scroller.ScrollToVerticalOffset(Math.Min(300,scroller.ScrollableHeight));await Task.Delay(160);
+                WindowCapture.Save(savingsWindow,Path.Combine(Brand.DataRoot,"full-time-saved-history-"+theme+".png"));scroller.ScrollToTop();
             }
             await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"time-saved-check.json"),System.Text.Json.JsonSerializer.Serialize(new{customValidation,baselinePersisted,compactFieldsVisible}));
             if(!customValidation||!baselinePersisted||!compactFieldsVisible)throw new InvalidOperationException("Time saved controls failed validation, persistence or layout.");
+            periodChoice.SelectedItem="All time";savingsWindow.Close();
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"insights-layout-check.json"),System.Text.Json.JsonSerializer.Serialize(new{dashboardOverflow,targetWidth=1060,targetHeight=770,collectingHeadline,controlledMetricsMatch,categoryPersisted,controlled=e.Args.Contains("--smoke-insights-data")}));
+            if(dashboardOverflow>1||!collectingHeadline||!controlledMetricsMatch||!categoryPersisted)throw new InvalidOperationException("Insights layout, controlled metrics or category persistence check failed.");
             var packWindow=new VocabularyPackWindow(controller){Owner=window};packWindow.Show();packWindow.UpdateLayout();
             Controls<Button>(packWindow).Single(x=>x.Content?.ToString()=="Import all").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(packWindow,Path.Combine(Brand.DataRoot,"full-vocabulary-pack-"+theme+".png"));}

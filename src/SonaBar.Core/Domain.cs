@@ -93,6 +93,7 @@ public sealed class AppSettings
     public int LocalGrammarTimeoutSeconds {get;set;}=10;
     public bool QuietMode {get;set;}
     public int TypingWordsPerMinute {get;set;}=40;
+    public Dictionary<string,string> ApplicationCategories {get;set;}=new(StringComparer.OrdinalIgnoreCase);
     public bool AppAwareFormatting { get; set; } = true;
     public int HistoryRetentionDays { get; set; } = 30;
     public List<VocabularyCorrection> VocabularyCorrections {get;set;} = [];
@@ -163,6 +164,7 @@ public sealed class AppSettings
         MinHoldMs = Math.Clamp(MinHoldMs, 0, 2000);
         LocalGrammarTimeoutSeconds=Math.Clamp(LocalGrammarTimeoutSeconds,1,30);
         TypingWordsPerMinute=Math.Clamp(TypingWordsPerMinute,10,300);
+        ApplicationCategories=(ApplicationCategories??[]).Where(x=>x.Key.Length is >0 and <=128&&InsightsMetrics.Categories.Contains(x.Value)).Take(512).GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Last().Value,StringComparer.OrdinalIgnoreCase);
         if(string.IsNullOrWhiteSpace(LocalGrammarModel)||LocalGrammarModel.Length>120)LocalGrammarModel="qwen3.5:4b";
         if(Sounds is not ("Off" or "Minimal" or "Standard"))Sounds="Off";
         if(!double.IsFinite(OverlayLeft)||!double.IsFinite(OverlayTop))throw new InvalidDataException("Invalid overlay position.");
@@ -182,9 +184,10 @@ public sealed record HistoryEntry(long Id, DateTimeOffset Timestamp, string Orig
 {
     /// <summary>Confirmed dictation only. Entire start-to-verified-insertion interval, including overlapping processing once.</summary>
     public double? ElapsedSeconds {get;init;}
+    public double? ProcessingSeconds {get;init;}
     public string? DeliveryId {get;init;}
     public string Text => string.IsNullOrWhiteSpace(Enhanced) ? Original : Enhanced;
-    public int WordCount => Regex.Matches(Text, @"\S+").Count;
+    public int WordCount => InsightsMetrics.WordCount(Text);
     public override string ToString() => $"{Timestamp.LocalDateTime:g}  ·  {Application}\n{Text}";
 }
 public sealed record ModelFile(string Path, string Url, string Sha256, long Bytes);

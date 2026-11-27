@@ -6,6 +6,14 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==2&&args[0]=="--statistics-audit")
+{
+    var data=new SonaBar.Storage.HistoryRepository().Insights();
+    var settings=new SonaBar.Storage.SettingsStore().Load();var today=DateOnly.FromDateTime(DateTime.Today);
+    var savings=TimeSavings.Calculate(data.Savings,SavingsRange.For("All time",today),settings.TypingWordsPerMinute);
+    await File.WriteAllTextAsync(args[1],JsonSerializer.Serialize(new{scope="Aggregate metadata only; no transcript text. Existing totals not reset.",words=data.Lifetime.Sum(x=>x.Words),dictations=data.Lifetime.Sum(x=>x.Dictations),recordingSeconds=data.Lifetime.Sum(x=>x.RecordingSeconds),datedWords=data.Daily.Sum(x=>x.Words),datedDictations=data.Daily.Sum(x=>x.Dictations),invalidAggregates=data.Lifetime.Count(x=>x.Words<0||x.Dictations<0||x.RecordingSeconds<0||!double.IsFinite(x.RecordingSeconds)),typingWordsPerMinute=settings.TypingWordsPerMinute,savings,headlineReady=InsightsMetrics.HasEnoughSavingsData(savings),newVerifiedDictations=data.Verified.Sum(x=>x.Dictations),legacyCombinedImprovements=data.LegacyImprovements},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+
 if(args.Length==3&&args[0]=="--diagnose-language")
 {
     using var models=new ModelManager();var rows=new List<object>();
