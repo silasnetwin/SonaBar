@@ -72,3 +72,8 @@ Complete and verify one expansion milestone before starting the next. Create FEA
 Fresh real-key/Notepad/Chrome/ChatGPT transformation insertion was skipped by the user and remains pending. Natural-speech accuracy, sustained long sessions, full model resource accounting and general edit safety remain open. Quiet Mode defaults to two workers only when explicitly enabled; this update preserved the user's normal four-worker configuration and engine. No expansion milestone was started.
 
 Post-launch observation: sanitized logs independently confirm one Translate action delivered to Notepad with a verified-exact native-edit receipt, 9,003 ms after stop (701 ms recognition / 8,151 ms processing). Intended translated wording was not user-confirmed; the scripted repeat remained skipped. No private transcript was inspected or retained in evidence. This supplements, rather than replaces, the remaining manual semantic check.
+
+
+## Deterministic self-correction checkpoint
+
+**Partial:** corrected both reported weekday failures and expanded conservative German/English typed replacements for dates, times, quantities, names, locations and technical terms. Full **470-test** suite and pure-text timing comparison pass. Ordinary dictation still invokes no writing model. Original raw/processed comparison is retained in memory. The marker-free `1011 Uhr` example remains unresolved; no guessed digit deletion. Broader contextual correction and paired audio diagnosis stay pending. See SELF_CORRECTION.md. No ecosystem milestone started.

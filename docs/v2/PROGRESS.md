@@ -233,3 +233,12 @@ Pinned native Parakeet now supports verified process-local worker caps. Fresh-pr
 Full regression **397/397**, zero skipped. Published native-app smoke and changed-settings screenshots in both themes pass; paired-runtime Whisper smoke passes. Updated and launched the development executable at the existing Timing shortcut target; all other serialized settings preserved. No downloads, private transcript artifacts, packages, remote changes or ecosystem implementations. Fresh microphone/key/insertion tests, sustained resource measurements and general semantic safety remain open. Evidence under `artifacts/v2/spoken-*`, `thread-final-*` and `spoken-ui-verified/`.
 
 Post-launch observation: sanitized logs independently confirm one Translate action delivered to Notepad with a verified-exact native-edit receipt, 9,003 ms after stop (701 ms recognition / 8,151 ms processing). Intended translated wording was not user-confirmed; the scripted repeat remained skipped. No private transcript was inspected or retained in evidence. This supplements, rather than replaces, the remaining manual semantic check.
+
+
+## Conservative self-correction — 27 November 2026
+
+Continued `9b9b79b`. Consolidated overlapping deterministic cleanup paths; fixed weekday punctuation/no-space marker failures and scoped fused `neinen` between weekday values. Added bounded German/English typed date/time/quantity/name/location/technical corrections, guarded reported speech/negations/literals and letter-comma whitespace repair. No generic deletion, repetition collapse, mandatory LLM, model/thread change or personal-data update.
+
+Both reported weekday examples now match the requested output. Bare `1011 Uhr` deliberately stays unchanged: lost acoustic evidence cannot safely be reconstructed from text. Raw-versus-cleaned provenance on the original recordings remains unverified; public supplied strings were replayed against the old deployed assembly and current pipeline. Existing in-memory Style comparison retains raw ASR before cleanup.
+
+Full regression **470/470**, zero skipped. New failure-first coverage and controller tests preserve ambiguity and prove no writing-model call. Measured warm short cleanup ~0.01 ms, long corrected prose ~0.30 ms median / ~0.32 ms P95; first new pipeline call ~3.90 ms. No new background inference. Published-app smoke passes; no new microphone/physical insertion claim. See SELF_CORRECTION.md for exact cases, limitations, allocation/performance data and evidence.

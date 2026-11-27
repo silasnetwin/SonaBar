@@ -6,6 +6,39 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==3&&args[0]=="--self-correction-check")
+{
+    var baselineContext=new System.Runtime.Loader.AssemblyLoadContext("cleanup-baseline",true);
+    var baselineAssembly=baselineContext.LoadFromAssemblyPath(Path.GetFullPath(args[2]));
+    var rows=new List<object>();
+    var inputs=new[]{"Ich komme am Montag., nein, am Dienstag.","Ich komme am Dienstag neinen Mittwoch.","Hallo, ich möchte mich morgen um 1011 Uhr treffen.","Hallo, ich möchte mich morgen um 10 Uhr, nein, um 11 Uhr treffen.","I use Python, actually Rust.","Ja, ja, ja, ich teste es."};
+    foreach(var source in inputs)
+    {
+        string Prepare(System.Reflection.Assembly assembly)
+        {
+            var settings=Activator.CreateInstance(assembly.GetType("SonaBar.Core.AppSettings")!)!;
+            return (string)assembly.GetType("SonaBar.Core.OutputPipeline")!.GetMethod("Prepare")!.Invoke(null,[source,settings,true])!;
+        }
+        var baseline=Prepare(baselineAssembly);var firstCall=System.Diagnostics.Stopwatch.StartNew();var processed=Prepare(typeof(OutputPipeline).Assembly);firstCall.Stop();
+        rows.Add(new{input=source,baseline,processed,firstCallMs=firstCall.Elapsed.TotalMilliseconds});
+    }
+    var performance=new List<object>();
+    foreach(var assembly in new[]{baselineAssembly,typeof(OutputPipeline).Assembly})
+    {
+        var settings=Activator.CreateInstance(assembly.GetType("SonaBar.Core.AppSettings")!)!;
+        var method=assembly.GetType("SonaBar.Core.OutputPipeline")!.GetMethod("Prepare")!;
+        foreach(var sample in new[]{("ordinary-short","Ich arbeite mit Codex und GitHub an einer neuen Windows-Anwendung."),("correction-short",inputs[0]),("ordinary-long",string.Join(" ",Enumerable.Repeat("Wir treffen uns morgen und besprechen die nächsten Schritte.",100))),("correction-long",string.Join(" ",Enumerable.Repeat("Wir besprechen die nächsten Schritte.",100))+" "+inputs[0])})
+        {
+            object?[] arguments=[sample.Item2,settings,true];
+            for(var i=0;i<100;i++)method.Invoke(null,arguments);
+            var timings=new double[500];var allocation=GC.GetAllocatedBytesForCurrentThread();var cpu=System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime;
+            for(var i=0;i<timings.Length;i++){var start=System.Diagnostics.Stopwatch.GetTimestamp();method.Invoke(null,arguments);timings[i]=System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;}
+            var allocated=GC.GetAllocatedBytesForCurrentThread()-allocation;var cpuMs=(System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime-cpu).TotalMilliseconds;Array.Sort(timings);
+            performance.Add(new{version=assembly==baselineAssembly?"9b9b79b deployed baseline":"current",sample=sample.Item1,characters=sample.Item2.Length,calls=timings.Length,medianMs=timings[250],p95Ms=timings[475],allocatedBytesPerCall=allocated/timings.Length,cpuMs});
+        }
+    }
+    await File.WriteAllTextAsync(args[1],JsonSerializer.Serialize(new{scope="Public user-supplied strings fed to cleanup, not captured raw ASR. Baseline isolated assembly is the previously deployed build. Warm Release timings include identical reflection overhead; 500 calls per workload. No audio or model calls.",rows,performance},new JsonSerializerOptions{WriteIndented=true}));baselineContext.Unload();return;
+}
 if(args.Length==2&&args[0]=="--spoken-action-check")
 {
     using var service=new LocalGrammarService();var rows=new List<object>();

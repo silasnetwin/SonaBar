@@ -284,12 +284,7 @@ public static class OutputPipeline
         return outputWords.Intersect(originalWords).Count() >= originalWords.Count * .65 && result.Length <= source.Length * 2.2;
     }
     public static string Format(string text, OutputCasing casing) => casing switch { OutputCasing.Lowercase => text.Replace("İ", "i\u0307", StringComparison.Ordinal).ToLowerInvariant(), OutputCasing.Uppercase => text.Replace("ß", "SS", StringComparison.Ordinal).ToUpperInvariant(), _ => text };
-    public static string CorrectExplicitSelfCorrections(string text)
-    {
-        const string marker = @"(?:[,;.!]\s*|\s+)(?:(?:ey|ei|ähm?|eh|oh|nein|sorry|no)\s*[,;]?\s*)?(?:ich\s+mein(?:e|te)?|i\s+mean|i\s+meant)\s*[,;]?\s*";
-        // Exact time corrections are unambiguous; free-form corrections are left for the local editor.
-        return Regex.Replace(text, @"\b(?:um|at)\s+\d{1,2}(?::\d{2})?(?:\s*(?:Uhr|am|pm))?" + marker + @"(?<replacement>(?:um|at)\s+\d{1,2}(?::\d{2})?(?:\s*(?:Uhr|am|pm))?)", m => m.Groups["replacement"].Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    }
+    public static string CorrectExplicitSelfCorrections(string text)=>SpeechCleanup.Correct(text);
     public static string ApplyVocabulary(string text, IEnumerable<VocabularyCorrection> dictionary)
     {
         foreach (var correction in dictionary.Where(x => !string.IsNullOrWhiteSpace(x.Heard) && !string.IsNullOrWhiteSpace(x.Intended)).OrderByDescending(x => x.Heard.Length))
@@ -303,7 +298,7 @@ public static class OutputPipeline
         text = TextProcessing.Clean(text);
         if (settings.CorrectObviousMistakes)
         {
-            text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
+            text = ApplyVocabulary(CorrectExplicitSelfCorrections(text), settings.VocabularyCorrections);
             text = SpeechCleanup.UseDictionarySpelling(text,settings.PreferredSpellings);
         }
         if (prose && settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);

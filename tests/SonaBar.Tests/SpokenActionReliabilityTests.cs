@@ -115,6 +115,9 @@ public class SpokenActionReliabilityTests
                 using var handler=new Handler("We meet tomorrow.",unavailable:unavailable);using var grammar=new LocalGrammarService(handler);
                 using var controller=new SonaBar.App.AppController(settings,new(root),new(root),models,audio,speech,writing,clipboard,new(clipboard),hotkeys,ducker,grammar);
                 Assert.Equal("Ja, ja, ich teste es.",controller.ProcessOutputAsync("Ja, ja, ich teste es.","Notepad.exe",false,default).GetAwaiter().GetResult());Assert.Empty(handler.Hosts);
+                Assert.Equal("Ich komme am Dienstag.",controller.ProcessOutputAsync("Ich komme am Montag., nein, am Dienstag.","Notepad.exe",false,default).GetAwaiter().GetResult());
+                Assert.Equal("Ich komme am Mittwoch.",controller.ProcessOutputAsync("Ich komme am Dienstag neinen Mittwoch.","Notepad.exe",false,default).GetAwaiter().GetResult());
+                Assert.Equal("Hallo, ich möchte mich morgen um 1011 Uhr treffen.",controller.ProcessOutputAsync("Hallo, ich möchte mich morgen um 1011 Uhr treffen.","Notepad.exe",false,default).GetAwaiter().GetResult());Assert.Empty(handler.Hosts);
                 var output=controller.ProcessOutputAsync("Morgen treffen wir uns. Ich will diesen Text auf Englisch haben.","Notepad.exe",false,default).GetAwaiter().GetResult();
                 Assert.Equal(unavailable?"Morgen treffen wir uns.":"We meet tomorrow.",output);Assert.DoesNotContain("Englisch",output);
                 handler.Hosts.Clear();
