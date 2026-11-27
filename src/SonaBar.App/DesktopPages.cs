@@ -208,6 +208,6 @@ public sealed partial class MainWindow
             Grid.SetRow(days,1);Grid.SetColumn(days,week);calendar.Children.Add(days);
         }
         var right=InsightCard(Ui.Stack(Ui.Text("Your activity",16),Ui.Text($"{current} day streak · Longest {longest}",13,true),calendar,HeatLegend()));Grid.SetColumn(right,1);columns.Children.Add(right);
-        return Ui.Stack(metrics,columns);
+        return voice?Ui.Stack(metrics,columns):Ui.Stack(metrics,BuildTimeSavingsCard(),columns);
     }
 }

@@ -159,6 +159,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     private string? processingNotice;
     private readonly Dictionary<string,TimeSpan> dictationTimings=[];
     private readonly Stopwatch dictationClock=new();
+    private string? dictationDeliveryId;
     private readonly object timingGate=new();
     private float pendingLevel;
     private int levelDispatchQueued;
@@ -356,7 +357,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         {
             // Do not clear pushToTalkRelease here: a quick key-up can arrive while the
             // target/microphone is still starting and must remain visible to FinishDictationAsync.
-            starting=true;startupSignal=new(TaskCreationOptions.RunContinuationsAsynchronously);finishAfterStart=false;lock(timingGate){dictationTimings.Clear();audioReceived=false;}dictationClock.Restart();MarkTiming("T0");Readiness=new(ReadinessStage.Starting);overlay?.ShowPreparing();MarkTiming("T1");
+            starting=true;startupSignal=new(TaskCreationOptions.RunContinuationsAsynchronously);finishAfterStart=false;lock(timingGate){dictationTimings.Clear();audioReceived=false;}dictationDeliveryId=Guid.NewGuid().ToString("N");dictationClock.Restart();MarkTiming("T0");Readiness=new(ReadinessStage.Starting);overlay?.ShowPreparing();MarkTiming("T1");
             // If this was started from SonaBar's own window, return to the last external
             // window first; otherwise the app's Start button would target its own button.
             insertion.PreferExternalTarget(restoreCaretOnInsert: true);
@@ -449,7 +450,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                 var assumed=insertion.LastDeliveryAssumed;
                 checkConfirmed=!assumed;
                 overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
-                var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel);
+                double? measuredElapsed;lock(timingGate)measuredElapsed=dictationTimings.TryGetValue("T11",out var verifiedAt)?verifiedAt.TotalSeconds:null;
+                var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel)
+                    {ElapsedSeconds=measuredElapsed,DeliveryId=dictationDeliveryId};
                 if(!assumed)await Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }
             else CompleteTimings(false);

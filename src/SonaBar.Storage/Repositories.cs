@@ -84,6 +84,8 @@ public sealed class HistoryRepository
             INSERT OR IGNORE INTO improvement_totals SELECT 1,COUNT(*) FROM history WHERE enhanced<>original AND enhanced<>'';
             CREATE TABLE IF NOT EXISTS daily_activity(day TEXT NOT NULL, application TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(day,application));
             CREATE TABLE IF NOT EXISTS statistics(language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(language,application,model));
+            CREATE TABLE IF NOT EXISTS savings_daily(day TEXT PRIMARY KEY, dictations INTEGER NOT NULL, words INTEGER NOT NULL, elapsed REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS delivery_receipts(id TEXT PRIMARY KEY);
             """;
         cmd.ExecuteNonQuery();
     }
@@ -92,6 +94,12 @@ public sealed class HistoryRepository
     {
         using var db = Open(); using var transaction = db.BeginTransaction();
         using var cmd = db.CreateCommand(); cmd.Transaction = transaction;
+        if(entry.DeliveryId is not null)
+        {
+            cmd.CommandText="INSERT OR IGNORE INTO delivery_receipts(id) VALUES($delivery)";
+            cmd.Parameters.AddWithValue("$delivery",entry.DeliveryId);
+            if(cmd.ExecuteNonQuery()==0)return;
+        }
         cmd.Parameters.AddWithValue("$stamp", entry.Timestamp.ToUniversalTime().ToString("O")); cmd.Parameters.AddWithValue("$original", entry.Original); cmd.Parameters.AddWithValue("$enhanced", entry.Enhanced);
         cmd.Parameters.AddWithValue("$duration", entry.Duration); cmd.Parameters.AddWithValue("$language", entry.Language); cmd.Parameters.AddWithValue("$application", entry.Application); cmd.Parameters.AddWithValue("$model", entry.Model); cmd.Parameters.AddWithValue("$words", entry.WordCount);
         if (storeText)
@@ -103,6 +111,12 @@ public sealed class HistoryRepository
         cmd.CommandText="INSERT INTO daily_activity VALUES($day,$application,1,$duration,$words) ON CONFLICT(day,application) DO UPDATE SET dictations=dictations+1,duration=duration+$duration,words=words+$words";
         cmd.Parameters.AddWithValue("$day",entry.Timestamp.LocalDateTime.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture));
         cmd.ExecuteNonQuery();
+        if(entry.Application!="Meeting"&&entry.ElapsedSeconds is double elapsed&&double.IsFinite(elapsed)&&elapsed>=entry.Duration&&elapsed>=0)
+        {
+            cmd.Parameters.AddWithValue("$elapsed",elapsed);
+            cmd.CommandText="INSERT INTO savings_daily VALUES($day,1,$words,$elapsed) ON CONFLICT(day) DO UPDATE SET dictations=dictations+1,words=words+$words,elapsed=elapsed+$elapsed";
+            cmd.ExecuteNonQuery();
+        }
         if(!string.IsNullOrWhiteSpace(entry.Enhanced)&&entry.Enhanced!=entry.Original)
         { cmd.CommandText="UPDATE improvement_totals SET count=count+1 WHERE id=1";cmd.ExecuteNonQuery(); }
         transaction.Commit();
@@ -131,7 +145,7 @@ public sealed class HistoryRepository
     public void ResetStatistics()
     {
         using var db=Open();using var transaction=db.BeginTransaction();using var command=db.CreateCommand();
-        command.Transaction=transaction;command.CommandText="DELETE FROM statistics; DELETE FROM daily_activity; UPDATE improvement_totals SET count=0";
+        command.Transaction=transaction;command.CommandText="DELETE FROM statistics; DELETE FROM daily_activity; DELETE FROM savings_daily; DELETE FROM delivery_receipts; UPDATE improvement_totals SET count=0";
         command.ExecuteNonQuery();transaction.Commit();
     }
     public long TextImprovements()
@@ -153,6 +167,14 @@ public sealed class HistoryRepository
     {
         using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT language,application,model,dictations,duration,words FROM statistics"; using var r = cmd.ExecuteReader(); var result = new List<Statistic>();
         while (r.Read()) result.Add(new(r.GetString(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetDouble(4), r.GetInt64(5))); return result;
+    }
+    public IReadOnlyList<SavingsDay> TimeSavingsDays()
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT a.day,a.total,COALESCE(s.dictations,0),COALESCE(s.words,0),COALESCE(s.elapsed,0) FROM (SELECT day,SUM(dictations) total FROM daily_activity WHERE application<>'Meeting' GROUP BY day) a LEFT JOIN savings_daily s ON s.day=a.day ORDER BY a.day";
+        using var reader=cmd.ExecuteReader();var days=new List<SavingsDay>();
+        while(reader.Read())days.Add(new(DateOnly.ParseExact(reader.GetString(0),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),reader.GetInt64(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetDouble(4)));
+        return days;
     }
 }
 public sealed record Statistic(string Language, string Application, string Model, long Dictations, double Duration, long Words);

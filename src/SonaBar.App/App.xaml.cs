@@ -64,7 +64,7 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        DispatcherUnhandledException += (_, args) => { SafeLog.Write("UI", args.Exception); controller?.Cancel(); if(!smoke)MessageBox.Show("SonaBar could not complete the operation. " + args.Exception.Message, "SonaBar", MessageBoxButton.OK, MessageBoxImage.Warning); args.Handled = true; };
+        DispatcherUnhandledException += (_, args) => { SafeLog.Write("UI", args.Exception); controller?.Cancel(); if(!smoke)MessageBox.Show("SonaBar could not complete the operation. " + args.Exception.Message, "SonaBar", MessageBoxButton.OK, MessageBoxImage.Warning); else {Console.Error.WriteLine(args.Exception.GetType().Name+"\n"+args.Exception.StackTrace);Environment.ExitCode=1;Quit();} args.Handled = true; };
         TaskScheduler.UnobservedTaskException += (_, args) => { SafeLog.Write("Background", args.Exception); args.SetObserved(); };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => { if (args.ExceptionObject is Exception error) SafeLog.Write("Fatal", error); };
         Brand.EnsureDataRoot();
@@ -224,6 +224,33 @@ public partial class App : Application
                 }
             }
             var personalWords=controller.Settings.CustomWords.ToArray();
+            window.Navigate("Statistics");
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);window.UpdateLayout();
+            Controls<Button>(window).Single(x=>x.Content?.ToString()=="Calculation & monthly history").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            var periodChoice=Controls<ComboBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Time saved period");
+            periodChoice.SelectedItem="Custom";
+            var startDate=Controls<TextBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Start date, year-month-day");
+            startDate.Text="invalid";
+            var customValidation=Controls<TextBlock>(window).Any(x=>x.Text.StartsWith("Enter a valid date range"));
+            startDate.Text=DateTime.Today.AddDays(-6).ToString("yyyy-MM-dd");
+            var baseline=Controls<TextBox>(window).Single(x=>System.Windows.Automation.AutomationProperties.GetName(x)=="Personal typing speed in words per minute");
+            var originalBaseline=controller.Settings.TypingWordsPerMinute;
+            baseline.Text="57";Controls<Button>(window).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var baselinePersisted=services.GetRequiredService<SettingsStore>().Load().TypingWordsPerMinute==57;
+            baseline.Text=originalBaseline.ToString();Controls<Button>(window).Single(x=>x.Content?.ToString()=="Save baseline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            window.UpdateLayout();
+            var compactFieldsVisible=Controls<TextBox>(window).Where(x=>new[]{"Start date, year-month-day","End date, year-month-day","Personal typing speed in words per minute"}.Contains(System.Windows.Automation.AutomationProperties.GetName(x)))
+                .All(x=>{var bounds=x.GetRectFromCharacterIndex(0);return !bounds.IsEmpty&&bounds.Height>0&&bounds.Y>=0&&bounds.Bottom<=x.ActualHeight;});
+            foreach(var theme in new[]{"Light","Dark"})
+            {
+                Theme.Apply(theme);await Task.Delay(160);window.UpdateLayout();
+                WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-time-saved-details-"+theme+".png"));
+                var scroller=Controls<ScrollViewer>(window).First(x=>x.ScrollableHeight>100);scroller.ScrollToVerticalOffset(300);await Task.Delay(160);
+                WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-time-saved-history-"+theme+".png"));scroller.ScrollToTop();
+            }
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"time-saved-check.json"),System.Text.Json.JsonSerializer.Serialize(new{customValidation,baselinePersisted,compactFieldsVisible}));
+            if(!customValidation||!baselinePersisted||!compactFieldsVisible)throw new InvalidOperationException("Time saved controls failed validation, persistence or layout.");
             var packWindow=new VocabularyPackWindow(controller){Owner=window};packWindow.Show();packWindow.UpdateLayout();
             Controls<Button>(packWindow).Single(x=>x.Content?.ToString()=="Import all").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(packWindow,Path.Combine(Brand.DataRoot,"full-vocabulary-pack-"+theme+".png"));}
