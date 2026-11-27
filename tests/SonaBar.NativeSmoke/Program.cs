@@ -6,6 +6,56 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==4&&args[0]=="--score-profile")
+{
+    var reference=await File.ReadAllTextAsync(args[1]);
+    using var profile=JsonDocument.Parse(await File.ReadAllTextAsync(args[2]));
+    var scores=profile.RootElement.GetProperty("rows").EnumerateArray().Select(row=>new
+    {
+        quiet=row.GetProperty("quiet").GetBoolean(),
+        score=SpeechQualityMetrics.Compare(reference,row.GetProperty("text").GetString()??"")
+    }).ToArray();
+    await File.WriteAllTextAsync(args[3],JsonSerializer.Serialize(new{scope="Literal word error rate: case/punctuation ignored; number words and digits remain distinct. Fixture result only.",scores},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+
+if(args.Length==2&&args[0]=="--grammar-check")
+{
+    using var service=new LocalGrammarService();var rows=new List<object>();
+    foreach(var source in new[]{
+        "Digga ich möchte mit Codex eine neue Windows-Anwendung entwickeln. Ich möchte dass die rechtschreibung und grammatik automatisch verbessert werden ohne meine aussage zu verändern.",
+        "Die Rechtschreibug in der app ist falsch.","I has a small problem with the applicaton.","Mara darf die 16 Dateien in Raum 11 nicht löschen."})
+    {
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        var result=await service.CorrectAsync(source,"qwen3.5:4b",["Mara","Codex","Windows-Anwendung"],TimeSpan.FromSeconds(20),default);
+        rows.Add(new{source,result.Candidate,result.AutomaticSafe,result.Status,milliseconds=watch.Elapsed.TotalMilliseconds});
+    }
+    await File.WriteAllTextAsync(args[1],JsonSerializer.Serialize(rows,new JsonSerializerOptions{WriteIndented=true}));return;
+}
+if(args.Length==4&&args[0]=="--speech-profile")
+{
+    using var models=new ModelManager();var model=models.Catalog.Single(x=>x.Id==args[2]);
+    if(!models.IsInstalled(model))throw new InvalidOperationException("Existing installed model required. No download is performed.");
+    var rows=new List<object>();
+    foreach(var quiet in new[]{false,true})
+    {
+        if(model.Engine=="Whisper")WhisperEngine.ConfigureBackend(ProcessingDevice.Cpu,quiet?2:4);
+        using ITranscriptionEngine engine=model.Engine=="Whisper"?new WhisperEngine():new ParakeetEngine();
+        using var process=System.Diagnostics.Process.GetCurrentProcess();process.Refresh();
+        var before=process.WorkingSet64;var watch=System.Diagnostics.Stopwatch.StartNew();
+        if(!quiet)await engine.WarmAsync(models.PathFor(model),default);
+        var prewarmMs=watch.Elapsed.TotalMilliseconds;watch.Restart();var cpu=process.TotalProcessorTime;
+        using var priority=new SonaBar.WindowsIntegration.InferencePriorityScope(quiet);
+        var result=await engine.TranscribeAsync(args[1],models.PathFor(model),"auto","",!quiet,default);
+        watch.Stop();process.Refresh();var after=process.WorkingSet64;
+        var cpuMs=(process.TotalProcessorTime-cpu).TotalMilliseconds;
+        await engine.UnloadAsync(default);await Task.Delay(300);process.Refresh();
+        rows.Add(new{quiet,model=model.Id,text=result.Text,audioSeconds=AudioDuration(args[1]),decodedDurationSeconds=result.Duration.TotalSeconds,prewarmMs,
+            recognitionMs=watch.Elapsed.TotalMilliseconds,cpuMs,averageCpuPercent=cpuMs/watch.Elapsed.TotalMilliseconds/Environment.ProcessorCount*100,
+            workingSetBefore=before,workingSetAfterCall=after,workingSetAfterUnload=process.WorkingSet64});
+    }
+    await File.WriteAllTextAsync(args[3],JsonSerializer.Serialize(new{scope="Sequential normal and Quiet fresh engine calls in one process. Normal prewarms; Quiet includes loading and unloading. Working set is not peak or VRAM. No insertion claim.",rows},new JsonSerializerOptions{WriteIndented=true}));return;
+}
+
 if(args.Length==3&&args[0]=="--compare-parakeet-formatting")
 {
     using var models=new ModelManager();

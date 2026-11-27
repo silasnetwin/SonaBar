@@ -87,6 +87,10 @@ public sealed class AppSettings
     public bool ShowSuccessConfirmation {get;set;}
     public bool SelectionActions { get; set; } = true;
     public bool RemoveFillers { get; set; }
+    public bool LocalGrammarEnabled {get;set;}
+    public string LocalGrammarModel {get;set;}="qwen3.5:4b";
+    public int LocalGrammarTimeoutSeconds {get;set;}=10;
+    public bool QuietMode {get;set;}
     public bool AppAwareFormatting { get; set; } = true;
     public int HistoryRetentionDays { get; set; } = 30;
     public List<VocabularyCorrection> VocabularyCorrections {get;set;} = [];
@@ -119,6 +123,9 @@ public sealed class AppSettings
     public int? OverlayPixelLeft {get;set;}
     public int? OverlayPixelTop {get;set;}
     public List<string> CustomWords { get; set; } = ["SonaBar", "SilasNet"];
+    public List<VocabularyImport> VocabularyImports {get;set;}=[];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<string> PreferredSpellings=>CustomWords.Except(VocabularyImports.SelectMany(x=>x.HintWords),StringComparer.OrdinalIgnoreCase);
     public List<Snippet> Snippets { get; set; } = [];
     public List<ApplicationProfile> Profiles { get; set; } = [];
     public ApplicationProfile ProfileFor(string executable)
@@ -145,11 +152,15 @@ public sealed class AppSettings
     public void Validate()
     {
         if (Language is null||!Languages.All.ContainsKey(Language)) throw new InvalidDataException("Choose a supported language.");
+        VocabularyImports??=[];
+        VocabularyImports=VocabularyImports.Where(x=>x is not null&&x.AddedWords is not null&&x.HintWords is not null&&!string.IsNullOrWhiteSpace(x.Id)&&!string.IsNullOrWhiteSpace(x.PackId)).ToList();
         if(PlainHotkey is null||EditHotkey is null||CustomWords is null||VocabularyCorrections is null||Snippets is null||Profiles is null)throw new InvalidDataException("Settings contain missing values.");
         if(!Enum.IsDefined(Clipboard)||!Enum.IsDefined(ProcessingDevice)||Theme is not ("System" or "Light" or "Dark"))throw new InvalidDataException("Invalid app preferences.");
         // Keep hand-edited files safe instead of rejecting them for a value the UI can clamp.
         CpuThreads = Math.Clamp(CpuThreads, 0, Math.Max(1, Environment.ProcessorCount));
         MinHoldMs = Math.Clamp(MinHoldMs, 0, 2000);
+        LocalGrammarTimeoutSeconds=Math.Clamp(LocalGrammarTimeoutSeconds,1,30);
+        if(string.IsNullOrWhiteSpace(LocalGrammarModel)||LocalGrammarModel.Length>120)LocalGrammarModel="qwen3.5:4b";
         if(Sounds is not ("Off" or "Minimal" or "Standard"))Sounds="Off";
         if(!double.IsFinite(OverlayLeft)||!double.IsFinite(OverlayTop))throw new InvalidDataException("Invalid overlay position.");
         if(!Enum.IsDefined(Quality)||!Enum.IsDefined(OutputCasing))throw new InvalidDataException("Invalid transcription preferences.");

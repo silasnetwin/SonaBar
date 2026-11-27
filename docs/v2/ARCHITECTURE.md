@@ -28,3 +28,10 @@ MCP_ROADMAP.md describes a future opt-in, read-only diagnostic adapter. No MCP a
 ## Decoder formatting preservation
 
 ParakeetEngine explicitly enables the native punctuation output flag. The C ABI default is false and the native postprocessor strips ASCII casing/punctuation in that mode. The production default now keeps decoder-native formatting with no additional model. PreserveDecoderFormatting=false exists for differential regression diagnostics only. It does not change the selected engine, weights or CPU backend. Optional local prose cleanup follows the native transcript. Code/terminal targets preserve literal content.
+# Speech intelligence additions — 27 November 2026
+
+`SonaBar.Enhancement.LocalGrammarService` provides explicitly enabled loopback-only Ollama correction with bounded output, cancellation, installed-local-model checks and protected-detail validation. Automatic acceptance requires unchanged words. `GrammarPreviewWindow` uses the controller's exclusive operation gate for user-reviewed spelling/wording candidates. Neither path starts Ollama or downloads models. Quiet Mode bypasses automatic grammar.
+
+`SonaBar.Core.VocabularyPacks` embeds an original categorized pack and tracks imported-entry ownership separately from personal words. Hint entries are excluded from deterministic preferred spelling. Main dictionary edits adopt entries as personal. Plain-text import merges instead of replacing existing editor entries.
+
+`TranscriptionEngineRouter` serializes load/transcribe/unload and releases the previous adapter before changing backends. Shutdown waits for unload. `InferencePriorityScope` temporarily lowers only the owning process priority; Quiet Mode skips prewarm, requests post-call release and caps Whisper threads. This does not cap Parakeet native threads or peak allocations. Development-only approved-test hooks are omitted from production builds and never start the microphone.

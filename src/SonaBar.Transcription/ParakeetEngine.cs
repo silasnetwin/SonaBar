@@ -195,7 +195,9 @@ public sealed class ParakeetEngine : ITranscriptionEngine
 /// <summary>Selects an engine using verified model metadata rather than UI state.</summary>
 public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEngine parakeet, QwenEngine qwen) : ITranscriptionEngine
 {
-    public TranscriptionEngineCapabilities Capabilities => new(true, true, true, Languages.All.Keys.ToArray(), "SonaBar local engine router");
+    private readonly SemaphoreSlim selectionGate=new(1,1);
+    private volatile ITranscriptionEngine? active;
+    public TranscriptionEngineCapabilities Capabilities => active?.Capabilities??new(false,true,false,Languages.All.Keys.ToArray(),"SonaBar local engine router");
     /// <summary>The backend Whisper actually loaded, or null before the first load.</summary>
     public bool? WhisperUsingGpu => WhisperEngine.UsingGpu;
     /// <summary>Forwards Whisper's CPU-fallback notice without exposing the engine.</summary>
@@ -218,8 +220,27 @@ public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEng
         return whisper;
     }
     public void ConfigureHotwords(IEnumerable<string?>? words) => parakeet.ConfigureHotwords(words);
-    public Task WarmAsync(string modelPath, CancellationToken cancellationToken) => Select(modelPath).WarmAsync(modelPath, cancellationToken);
-    public Task<TranscriptionResult> TranscribeAsync(string waveFile, string modelPath, string language, string prompt, bool keepLoaded, CancellationToken cancellationToken) => Select(modelPath).TranscribeAsync(waveFile, modelPath, language, prompt, keepLoaded, cancellationToken);
-    public Task UnloadAsync(CancellationToken cancellationToken) => Task.WhenAll(whisper.UnloadAsync(cancellationToken), parakeet.UnloadAsync(cancellationToken), qwen.UnloadAsync(cancellationToken));
-    public void Dispose() { whisper.Dispose(); parakeet.Dispose(); qwen.Dispose(); }
+    public async Task WarmAsync(string modelPath,CancellationToken cancellationToken)=>
+        await UseAsync(modelPath,async engine=>{await engine.WarmAsync(modelPath,cancellationToken);return true;},cancellationToken);
+    public Task<TranscriptionResult> TranscribeAsync(string waveFile,string modelPath,string language,string prompt,bool keepLoaded,CancellationToken cancellationToken)=>
+        UseAsync(modelPath,engine=>engine.TranscribeAsync(waveFile,modelPath,language,prompt,keepLoaded,cancellationToken),cancellationToken);
+    private async Task<T> UseAsync<T>(string modelPath,Func<ITranscriptionEngine,Task<T>> work,CancellationToken token)
+    {
+        await selectionGate.WaitAsync(token);
+        try
+        {
+            var selected=Select(modelPath);
+            if(active is not null&&!ReferenceEquals(active,selected))await active.UnloadAsync(token);
+            active=selected;
+            return await work(selected);
+        }
+        finally{selectionGate.Release();}
+    }
+    public async Task UnloadAsync(CancellationToken token)
+    {
+        await selectionGate.WaitAsync(token);
+        try{await Task.WhenAll(whisper.UnloadAsync(token),parakeet.UnloadAsync(token),qwen.UnloadAsync(token));active=null;}
+        finally{selectionGate.Release();}
+    }
+    public void Dispose() { whisper.Dispose(); parakeet.Dispose(); qwen.Dispose();selectionGate.Dispose(); }
 }

@@ -17,6 +17,10 @@ public partial class App : Application
     private Mutex? mutex;
     private EventWaitHandle? activation;
     private RegisteredWaitHandle? activationWait;
+#if SONABAR_DEVELOPMENT
+    private EventWaitHandle? speechCheckEvent;
+    private RegisteredWaitHandle? speechCheckWait;
+#endif
     private ServiceProvider? services;
     private System.Windows.Forms.NotifyIcon? tray;
     private MainWindow? window;
@@ -42,6 +46,13 @@ public partial class App : Application
         activation = new EventWaitHandle(false, EventResetMode.AutoReset, instance+".Activate");
         if (!first)
         {
+#if SONABAR_DEVELOPMENT
+            if(e.Args.Contains("--arm-speech-check"))
+            {
+                if(!EventWaitHandle.TryOpenExisting(instance+".SpeechCheck",out var signal)){Environment.ExitCode=2;Shutdown();return;}
+                using(signal)signal.Set();Shutdown();return;
+            }
+#endif
             var currentPath=Environment.ProcessPath ?? AppContext.BaseDirectory;
             var existingPath=ExistingSonaBarPath(currentPath);
             SafeLog.WriteDiagnostic("SecondInstance",("requested_executable",currentPath),("existing_executable",existingPath ?? "unknown"));
@@ -66,6 +77,13 @@ public partial class App : Application
         registry.AddSingleton<AudioCaptureService>(); registry.AddSingleton<AudioDucker>(); registry.AddSingleton<ClipboardService>(); registry.AddSingleton<TextInsertionService>(); registry.AddSingleton<GlobalHotkeyService>();
         registry.AddSingleton<WhisperEngine>(); registry.AddSingleton<ParakeetEngine>(); registry.AddSingleton<QwenEngine>(); registry.AddSingleton<ITranscriptionEngine, TranscriptionEngineRouter>(); registry.AddSingleton<IEnhancementEngine, LocalEnhancementEngine>(); registry.AddSingleton<AppController>();
         services = registry.BuildServiceProvider(); controller = services.GetRequiredService<AppController>();
+#if SONABAR_DEVELOPMENT
+        if(!smoke)
+        {
+            speechCheckEvent=new EventWaitHandle(false,EventResetMode.AutoReset,instance+".SpeechCheck");
+            speechCheckWait=ThreadPool.RegisterWaitForSingleObject(speechCheckEvent,(_,_)=>Dispatcher.BeginInvoke(()=>controller.ArmDevelopmentSpeechCheck()),null,Timeout.Infinite,false);
+        }
+#endif
         // Fields inside SonaBar are inspected on the interface thread; other applications are
         // inspected on the automation thread so a busy target can never freeze the window.
         TextInsertionService.InterfaceThread = work => Dispatcher.Invoke(work);
@@ -196,6 +214,29 @@ public partial class App : Application
                     WindowCapture.Save(window,Path.Combine(Brand.DataRoot,"full-"+destination+"-"+theme+".png"));
                 }
             }
+            static IEnumerable<T> Controls<T>(DependencyObject parent) where T:DependencyObject
+            {
+                for(var i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent);i++)
+                {
+                    var child=System.Windows.Media.VisualTreeHelper.GetChild(parent,i);
+                    if(child is T match)yield return match;
+                    foreach(var nested in Controls<T>(child))yield return nested;
+                }
+            }
+            var personalWords=controller.Settings.CustomWords.ToArray();
+            var packWindow=new VocabularyPackWindow(controller){Owner=window};packWindow.Show();packWindow.UpdateLayout();
+            Controls<Button>(packWindow).Single(x=>x.Content?.ToString()=="Import all").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(packWindow,Path.Combine(Brand.DataRoot,"full-vocabulary-pack-"+theme+".png"));}
+            Controls<Button>(packWindow).Single(x=>x.Content?.ToString()=="Undo last import").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var packRestored=controller.Settings.CustomWords.SequenceEqual(personalWords)&&controller.Settings.VocabularyImports.Count==0;
+            packWindow.Close();
+            if(!packRestored)throw new InvalidOperationException("Vocabulary import undo changed personal entries.");
+            var grammarWindow=new GrammarPreviewWindow(controller,"Ich möchte dass die rechtschreibung verbessert wird ohne meine Aussage zu verändern."){Owner=window};
+            grammarWindow.Show();
+            if(e.Args.Contains("--smoke-local-grammar"))await grammarWindow.CheckAsync();
+            foreach(var theme in new[]{"Light","Dark"}){Theme.Apply(theme);await Task.Delay(160);WindowCapture.Save(grammarWindow,Path.Combine(Brand.DataRoot,"full-grammar-review-"+theme+".png"));}
+            grammarWindow.Close();
+            await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"speech-ui-check.json"),System.Text.Json.JsonSerializer.Serialize(new{packRestored,grammarRequested=e.Args.Contains("--smoke-local-grammar")}));
             window.Width=760;window.Height=640;
             foreach(var destination in new[]{"Overview","Statistics","General"})
             {
@@ -333,6 +374,9 @@ public partial class App : Application
         {
             if(controller is not null)await controller.StopSafelyAsync();
             foregroundTracker?.Stop(); tray?.Dispose(); activationWait?.Unregister(null); SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+#if SONABAR_DEVELOPMENT
+            speechCheckWait?.Unregister(null);speechCheckEvent?.Dispose();
+#endif
             services?.Dispose(); activation?.Dispose(); mutex?.Dispose();
         }
         catch(Exception error)

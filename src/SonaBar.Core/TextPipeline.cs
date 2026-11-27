@@ -262,7 +262,7 @@ public static class OutputPipeline
         if (settings.CorrectObviousMistakes)
         {
             text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
-            text = SpeechCleanup.UseDictionarySpelling(text,settings.CustomWords);
+            text = SpeechCleanup.UseDictionarySpelling(text,settings.PreferredSpellings);
         }
         if (prose && settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
         if (settings.SpokenPunctuation)text=SpeechCleanup.ExpandSpokenPunctuation(text);

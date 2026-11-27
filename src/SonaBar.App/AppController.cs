@@ -115,7 +115,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Pushes the current device, thread and hotword choices into the engines.</summary>
     public void ApplyEngineSettings()
     {
-        WhisperEngine.ConfigureBackend(Settings.ProcessingDevice, Settings.CpuThreads);
+        WhisperEngine.ConfigureBackend(Settings.QuietMode?ProcessingDevice.Cpu:Settings.ProcessingDevice,
+            Settings.QuietMode?Math.Min(2,Settings.CpuThreads==0?2:Settings.CpuThreads):Settings.CpuThreads);
         LocalEnhancementEngine.ConfigureBackend(Settings.ProcessingDevice);
         if (Speech is TranscriptionEngineRouter router) router.ConfigureHotwords(Settings.CustomWords);
         Changed(nameof(EffectiveSpeechModelDefinition));
@@ -134,6 +135,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     private bool pushToTalkRelease;
     private long pushToTalkHeldMs;
     private Task speechWarmup=Task.CompletedTask;
+    private readonly LocalGrammarService localGrammar=new();
     private Task preparationTask=Task.CompletedTask;
     private RecordingOverlay? overlay;
     private string status = "Ready when you are", lastText = "";
@@ -384,7 +386,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             if(token.IsCancellationRequested||Machine.State!=OperationState.Recording)return;
             feedback.Play(Settings.Sounds, FeedbackSound.Started);
             var warmModel=AvailableSpeechModels()[0];
-            speechWarmup=Task.Run(async()=>{await Models.EnsureVerifiedAsync(warmModel,token);await Speech.WarmAsync(Models.PathFor(warmModel),token);},token);
+            speechWarmup=Settings.QuietMode?Task.CompletedTask:Task.Run(async()=>{await Models.EnsureVerifiedAsync(warmModel,token);await Speech.WarmAsync(Models.PathFor(warmModel),token);},token);
             if (Settings.DuckAudio) ducker.Begin();
             if(finishAfterStart)await FinishDictationAsync();
         }
@@ -407,6 +409,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     {
         if (operation is null || recording is null) return;
         var token = operation.Token;
+        string? checkOriginal=null,checkFinal=null;bool checkConfirmed=false;
         try
         {
             // A short accidental push-to-talk press is discarded. The recording starts
@@ -431,9 +434,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             var result = await TranscribeAsync(recording, token,() => MarkTiming("T4"),() => MarkTiming("T5")); MarkTiming("T6"); token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(result.Text)) { if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_empty")); CompleteTimings(false); Notify("No speech was recognized. Check the microphone level and try again."); return; }
             LastOriginal=result.Text;
+            checkOriginal=result.Text;
             insertion.ForgetReceipt();LastText=result.Text;
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_ready"),("speech_model",LastSpeechModel),("audio_received",audioReceived));
             var text=await ProcessOutputAsync(result.Text,target!.Executable,false,token,target.WindowTitle,() => MarkTiming("T7"),() => MarkTiming("T8"));
+            checkFinal=text;
             string improved=text==result.Text?"":text;
             insertion.ForgetReceipt();LastText = text;
             Machine.Move(OperationState.Inserting); Status = "Inserting text";Readiness=new(ReadinessStage.Inserting);
@@ -442,6 +447,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             {
                 MarkTiming("T11");CompleteTimings(true);
                 var assumed=insertion.LastDeliveryAssumed;
+                checkConfirmed=!assumed;
                 overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
                 var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel);
                 if(!assumed)await Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
@@ -451,7 +457,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         }
         catch (OperationCanceledException) { CompleteTimings(false); Status = "Cancelled"; }
         catch (Exception e) { feedback.Play(Settings.Sounds, FeedbackSound.Error); CompleteTimings(false); SafeLog.Write("Dictation", e); Notify(e.Message); }
-        finally { insertion.CancelCaretRestore(); speechWarmup=Task.CompletedTask;ducker.Dispose(); DeleteRecording(); Reset(); Readiness=new(ReadinessStage.Ready); }
+        finally {
+#if SONABAR_DEVELOPMENT
+            ExportDevelopmentSpeechCheck(checkOriginal,checkFinal,checkConfirmed);
+#endif
+            insertion.CancelCaretRestore(); speechWarmup=Task.CompletedTask;ducker.Dispose(); DeleteRecording(); Reset(); Readiness=new(ReadinessStage.Ready); }
     }
     public async Task<TranscriptionResult> TranscribeAsync(string wave, CancellationToken token,Action? preprocessed=null,Action? recognitionStarted=null)
     {
@@ -483,7 +493,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     recognitionStarted?.Invoke();
                     var modelPath=Models.PathFor(model);
                     var language=Speech is TranscriptionEngineRouter router?router.LanguageFor(modelPath,Settings.Language):Settings.Language;
-                    var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded, token);
+                    using var priority=new InferencePriorityScope(Settings.QuietMode);
+                    var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded&&!Settings.QuietMode, token);
                     LastSpeechModel=model.Id;
                     if(model.Id!=EffectiveSpeechModel)Status="Using "+model.Name+" while the preferred model is unavailable";
                     return result;
@@ -655,6 +666,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public void SetResult(string text) { insertion.ForgetReceipt();target=null;LastOriginal=text;LastText=text;Changed(nameof(CanUndo)); }
     public async void Cancel()
     {
+#if SONABAR_DEVELOPMENT
+        speechCheckUntil=default;
+#endif
         operation?.Cancel();
         if (instructionStop is not null) { instructionStop.TrySetResult(); return; }
         if (Machine.State == OperationState.Recording)
@@ -672,15 +686,16 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     internal static bool IsTooShortPushToTalk(bool pushToTalk, bool released, int minHoldMs, long heldMs) =>
         pushToTalk && released && minHoldMs > 0 && heldMs < minHoldMs;
     private void Reset() { pushToTalkRelease=false; pushToTalkHeldMs=0; if (Machine.State != OperationState.Idle) { if(Machine.State==OperationState.Recording)Machine.Move(OperationState.Cancelled); Machine.Move(OperationState.Idle); } operation?.Dispose(); operation = null; }
-    private void DeleteRecording() { if (recording is not null) { try { File.Delete(recording); } catch (IOException e) { SafeLog.Write("TempCleanup", e); } recording = null; } }
+    private void DeleteRecording() {
+        if (recording is not null) { try { File.Delete(recording); } catch (IOException e) { SafeLog.Write("TempCleanup", e); } recording = null; } }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     public Task SmokeTestAsync(bool trayCreated, bool settingsOpened, IReadOnlyList<string>? pagesRendered=null, IReadOnlyList<string>? pagesFailed=null)
     {
         var result = new { trayCreated, settingsOpened, modelCount = Models.Catalog.Count, microphoneCount = Audio.Microphones().Count, settingsValid = true, state = Machine.State.ToString(), pagesRendered = pagesRendered ?? [], pagesFailed = pagesFailed ?? [] };
         Settings.Validate(); return File.WriteAllTextAsync(Path.Combine(Brand.DataRoot, "smoke-test.json"), System.Text.Json.JsonSerializer.Serialize(result));
     }
-    public void Dispose() { operation?.Cancel(); preparation?.Cancel(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
-    public async Task StopSafelyAsync() { shuttingDown=true;preparation?.Cancel();operation?.Cancel();await startupSignal.Task;Cancel();await idleSignal.Task;await preparationTask;await Audio.StopAsync();ducker.Dispose();feedback.Dispose(); }
+    public void Dispose() { operation?.Cancel(); preparation?.Cancel(); localGrammar.Dispose(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
+    public async Task StopSafelyAsync() { shuttingDown=true;preparation?.Cancel();operation?.Cancel();await startupSignal.Task;Cancel();await idleSignal.Task;await preparationTask;await Audio.StopAsync();await Task.Run(()=>Speech.UnloadAsync(CancellationToken.None));ducker.Dispose();feedback.Dispose(); }
     public Task PrepareQualityAsync() => preparationTask=PrepareQualityCoreAsync();
     private async Task PrepareQualityCoreAsync()
     {
@@ -701,7 +716,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         var text=TextProcessing.Expand(original,Settings.Snippets,DateTime.Now,Clipboard.Text);
         if(text!=original)return OutputPipeline.Format(text,Settings.OutputCasing);
         var literal=WritingContext.Detect(app,windowTitle) is WritingSurface.Code or WritingSurface.Terminal;
-        text=OutputPipeline.Prepare(text,Settings,!literal);
+        var cleanupSettings=new AppSettings{CorrectObviousMistakes=Settings.CorrectObviousMistakes,AutomaticPunctuation=Settings.AutomaticPunctuation,
+            SpokenPunctuation=Settings.SpokenPunctuation,RemoveFillers=Settings.RemoveFillers,
+            CustomWords=Settings.CustomWords.ToList(),VocabularyCorrections=Settings.VocabularyCorrections.ToList(),VocabularyImports=Settings.VocabularyImports.ToList()};
+        var unprepared=text;
+        text=await Task.Run(()=>OutputPipeline.Prepare(unprepared,cleanupSettings,!literal),token);
         var request=Settings.SpokenInstructions?SpokenInstructions.Parse(text):new SpokenRequest(text,SpokenAction.None);
         // The detected command is recorded without the words themselves, so a wrong match
         // can be traced without ever writing dictated content into a log.
@@ -716,6 +735,13 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         // Ordinary dictation stays on the fast deterministic path. The writing model starts only
         // for an explicit transformation or a user-initiated cleanup of an existing result.
         var needsEditor=forceWritingCleanup||request.Action!=SpokenAction.None;
+        if(!needsEditor&&!literal&&Settings.LocalGrammarEnabled&&!Settings.QuietMode)
+        {
+            enhancementStarted?.Invoke();
+            var correction=await PreviewLocalGrammarAsync(text,token);
+            if(correction.AutomaticSafe)text=correction.Candidate;
+            enhancementCompleted?.Invoke();
+        }
         if(needsEditor&&Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
         {
             enhancementStarted?.Invoke();
@@ -742,6 +768,38 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         }
         return OutputPipeline.Format(text,Settings.OutputCasing);
     }
+    public Task<GrammarResult> PreviewLocalGrammarAsync(string source,CancellationToken token)=>
+        localGrammar.CorrectAsync(source,Settings.LocalGrammarModel,Settings.CustomWords.ToArray(),TimeSpan.FromSeconds(Settings.LocalGrammarTimeoutSeconds),token);
+#if SONABAR_DEVELOPMENT
+    private DateTimeOffset speechCheckUntil;
+    public void ArmDevelopmentSpeechCheck()
+    {
+        if(Busy)return;
+        speechCheckUntil=DateTimeOffset.UtcNow.AddMinutes(2);
+        var directory=Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck");Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory,"armed.json"),System.Text.Json.JsonSerializer.Serialize(new{expires=speechCheckUntil,scope="One explicitly approved Notepad test. Audio retained only for comparison."}));
+    }
+    private void ExportDevelopmentSpeechCheck(string? original,string? final,bool confirmed)
+    {
+        if(speechCheckUntil==default)return;
+        if(!File.Exists(Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck","armed.json"))){speechCheckUntil=default;return;}
+        if(recording is null)return;
+        try
+        {
+            var duration=AudioFiles.Duration(recording).TotalSeconds;
+            var decision=DevelopmentSpeechCheckPolicy.Evaluate(speechCheckUntil,DateTimeOffset.UtcNow,target?.Executable,duration);
+            if(decision==SpeechCheckDecision.Ignore)return;
+            speechCheckUntil=default;
+            if(decision!=SpeechCheckDecision.Collect)return;
+            var directory=Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck");Directory.CreateDirectory(directory);
+            File.Copy(recording,Path.Combine(directory,"approved-test.wav"),true);
+            Dictionary<string,double> timings;lock(timingGate)timings=dictationTimings.ToDictionary(x=>x.Key,x=>x.Value.TotalMilliseconds);
+            var insertionLatencyMs=confirmed&&timings.TryGetValue("T11",out var end)&&timings.TryGetValue("T3",out var stop)?end-stop:(double?)null;
+            File.WriteAllText(Path.Combine(directory,"result.json"),System.Text.Json.JsonSerializer.Serialize(new{duration,original,final,confirmed,insertionLatencyMs,timings,model=LastSpeechModel}));
+        }
+        catch(Exception error){SafeLog.Write("ApprovedSpeechCheck",error);}
+    }
+#endif
     private static string StatusFor(SpokenAction action) => action switch
     {
         SpokenAction.Translate=>"Translating locally…",
