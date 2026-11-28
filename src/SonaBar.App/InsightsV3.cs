@@ -8,7 +8,10 @@ public sealed partial class MainWindow
 {
     private sealed class InsightsDialog:ThemedWindow {internal InsightsDialog()=>UseNativeChrome();}
     private bool insightsVoice;
+    private int activityOffset;
     private string usageView="Applications",usageMeasurement="Words";
+    private void OpenHighlights()
+    {var existing=OwnedWindows.OfType<HighlightsWindow>().FirstOrDefault();if(existing is not null)existing.Activate();else new HighlightsWindow(this,c).Show();}
     private void SaveInsightsPreferences(){c.Settings.Validate();c.SettingsStore.Save(c.Settings);}
     private static TextBlock SmallText(string text,double size=12,bool muted=true)
     {var label=Ui.Text(text,size,muted);label.Margin=new Thickness(0);return label;}
@@ -17,6 +20,7 @@ public sealed partial class MainWindow
         var body=new ContentControl{HorizontalContentAlignment=HorizontalAlignment.Stretch};
         void Refresh()=>body.Content=BuildInsightsDashboard(c.History.Insights());
         var header=new DockPanel{Margin=new Thickness(0,0,0,12)};
+        var share=Ui.Button("Share…",OpenHighlights);share.Height=32;share.Margin=new Thickness(12,0,0,0);DockPanel.SetDock(share,Dock.Right);header.Children.Add(share);
         var periods=Ui.Choice(new[]{"Today","This week","This month","This year","All time","Custom"},savingsPeriod,value=>{savingsPeriod=value;Refresh();});periods.Width=144;periods.Height=32;periods.Margin=new Thickness(0);
         AutomationProperties.SetName(periods,"Insights period");DockPanel.SetDock(periods,Dock.Right);header.Children.Add(periods);
         var tabs=new StackPanel{Orientation=Orientation.Horizontal};var labels=new List<TextBlock>();
@@ -27,11 +31,15 @@ public sealed partial class MainWindow
             tab.Template=RailTemplate();tab.Content=label;tab.Background=Brushes.Transparent;tab.Width=100;tab.Height=32;tab.Margin=new Thickness(0,0,12,0);labels.Add(label);tabs.Children.Add(tab);
         }
         header.Children.Add(tabs);Refresh();
-        return new StackPanel{MaxWidth=1040,Children={header,body}};
+        var root=new StackPanel{MaxWidth=1040,HorizontalAlignment=HorizontalAlignment.Stretch,Children={header,body}};
+        System.ComponentModel.PropertyChangedEventHandler updated=(_,args)=>{if(args.PropertyName==nameof(AppController.Busy)&&!c.Busy)Dispatcher.BeginInvoke(Refresh);};
+        root.Loaded+=(_,_)=>c.PropertyChanged+=updated;root.Unloaded+=(_,_)=>c.PropertyChanged-=updated;
+        return root;
     }
     private UIElement BuildInsightsDashboard(InsightsSnapshot snapshot)
     {
         var today=DateOnly.FromDateTime(DateTime.Today);var range=CurrentSavingsRange();
+        if(insightsVoice)return BuildVoiceProfile(snapshot,range);
         var applications=savingsPeriod=="All time"?snapshot.Lifetime:snapshot.Daily.Where(x=>x.Day>=range.Start&&x.Day<=range.End).GroupBy(x=>x.Application,StringComparer.OrdinalIgnoreCase).Select(g=>new ApplicationUsage(g.Key,g.Sum(x=>x.Words),g.Sum(x=>x.Dictations),g.Sum(x=>x.RecordingSeconds))).ToArray();
         var words=applications.Sum(x=>x.Words);var duration=applications.Sum(x=>x.RecordingSeconds);var count=applications.Sum(x=>x.Dictations);
         var verified=snapshot.Verified.Where(x=>x.Day>=range.Start&&x.Day<=range.End).ToArray();var verifiedCount=verified.Sum(x=>x.Dictations);var processingCount=verified.Sum(x=>x.ProcessingCount);
@@ -64,14 +72,14 @@ public sealed partial class MainWindow
         var latency=processingCount>0?$"{verified.Sum(x=>x.ProcessingSeconds)/processingCount:0.00} s processing + insertion ({processingCount:N0} timed)":"Processing latency: collecting data";
         var summary=$"{count:N0} dictations · {verifiedCount:N0} verified since upgrade · {TimeSpan.FromSeconds(Math.Max(0,duration)):g} recorded · {latency} · Timing coverage {savings.MeasuredDictations:N0}/{count:N0}";
         root.Children.Add(BuildCompactSavingsChart(snapshot.Savings,today,summary));
-        root.Children.Add(SmallText("* Improvement coverage starts with this upgrade. Meetings and file transcriptions are excluded. Older untimed records are preserved.",10));
+        root.Children.Add(SmallText("* Improvement coverage starts with this upgrade. Meetings and file transcriptions are excluded. Older untimed records are preserved.",12));
         return root;
     }
     private UIElement BuildCustomRange()
     {
         var from=CompactInput((savingsCustomStart??DateOnly.FromDateTime(DateTime.Today.AddDays(-6))).ToString("yyyy-MM-dd"),120,"Insights start date");
         var to=CompactInput((savingsCustomEnd??DateOnly.FromDateTime(DateTime.Today)).ToString("yyyy-MM-dd"),120,"Insights end date");
-        var error=SmallText("",11);error.Visibility=Visibility.Collapsed;
+        var error=SmallText("",12);error.Visibility=Visibility.Collapsed;
         var apply=Ui.Button("Apply",()=>
         {
             if(!DateOnly.TryParseExact(from.Text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var first)||!DateOnly.TryParseExact(to.Text,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var last)||first>last||last>DateOnly.FromDateTime(DateTime.Today)){error.Text="Use YYYY-MM-DD, from earliest date through today.";error.Visibility=Visibility.Visible;return;}
@@ -95,7 +103,7 @@ public sealed partial class MainWindow
             foreach(var item in shares)
             {
                 var name=insightsVoice||usageView=="Categories"?item.Name:ApplicationLabel(item.Name);
-                var row=new DockPanel{Margin=new Thickness(0,10,0,4)};var percent=SmallText(item.Percent+"%",12);DockPanel.SetDock(percent,Dock.Right);row.Children.Add(percent);
+                var row=new DockPanel{Margin=new Thickness(0,12,0,4)};var percent=SmallText(item.Percent+"%",12);DockPanel.SetDock(percent,Dock.Right);row.Children.Add(percent);
                 if(!insightsVoice&&usageView=="Applications")
                 {
                     var icon=new System.Windows.Controls.Image{Width=16,Height=16,Margin=new Thickness(0,0,8,0)};row.Children.Add(icon);
@@ -117,14 +125,14 @@ public sealed partial class MainWindow
         }
         else
         {
-            content.Children.Add(Ui.Text("All-time engine language metadata; Parakeet does not report a language ID.",11,true));
-            var count=applications.Sum(x=>x.Dictations);content.Children.Add(Ui.Text($"Average dictation: {(count>0?applications.Sum(x=>x.RecordingSeconds)/count:0):N1} s · {count:N0} in selected period",11,true));
+            content.Children.Add(Ui.Text("All-time engine language metadata; Parakeet does not report a language ID.",12,true));
+            var count=applications.Sum(x=>x.Dictations);content.Children.Add(Ui.Text($"Average dictation: {(count>0?applications.Sum(x=>x.RecordingSeconds)/count:0):N1} s · {count:N0} in selected period",12,true));
         }
         Refresh();content.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=148});
         if(!insightsVoice)
         {
             var categories=Ui.Button("Edit categories…",()=>OpenApplicationCategories(applications,Refresh));categories.Height=28;categories.MinHeight=28;categories.FontSize=11;categories.Margin=new Thickness(0,12,0,0);content.Children.Add(categories);
-            content.Children.Add(Ui.Text("Categories use your mappings, not browser website detection.",10,true));
+            content.Children.Add(Ui.Text("Categories use your mappings, not browser website detection.",12,true));
         }
         var card=InsightCard(content);card.MinHeight=272;return card;
     }
@@ -132,14 +140,15 @@ public sealed partial class MainWindow
     {
         var activity=daily.GroupBy(x=>x.Day).ToDictionary(g=>g.Key,g=>g.Sum(x=>x.Dictations));
         var streaks=InsightsMetrics.Streaks(activity.Where(x=>x.Value>0).Select(x=>x.Key),today);
-        var calendar=new Grid{Height=164,MaxWidth=360,Margin=new Thickness(0,8,0,8)};calendar.RowDefinitions.Add(new RowDefinition{Height=new GridLength(24)});calendar.RowDefinitions.Add(new RowDefinition());calendar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(24)});
+        var calendar=new Grid{Height=164,MaxWidth=360,Margin=new Thickness(0,8,0,8)};calendar.RowDefinitions.Add(new RowDefinition{Height=new GridLength(24)});calendar.RowDefinitions.Add(new RowDefinition());calendar.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(32)});
         for(var week=0;week<16;week++)calendar.ColumnDefinitions.Add(new ColumnDefinition());
-        var labels=new UniformGrid{Rows=7};foreach(var name in new[]{"Sun","Mon","Tue","Wed","Thu","Fri","Sat"}){var label=SmallText(name,10);label.VerticalAlignment=VerticalAlignment.Center;labels.Children.Add(label);}Grid.SetRow(labels,1);calendar.Children.Add(labels);
-        var start=today.AddDays(-105);start=start.AddDays(-(int)start.DayOfWeek);string? previousMonth=null;
+        var labels=new UniformGrid{Rows=7};foreach(var name in new[]{"Sun","Mon","Tue","Wed","Thu","Fri","Sat"}){var label=SmallText(name,12);label.VerticalAlignment=VerticalAlignment.Center;labels.Children.Add(label);}Grid.SetRow(labels,1);calendar.Children.Add(labels);
+        var calendarEnd=today.AddDays(activityOffset*112);
+        var start=calendarEnd.AddDays(-105);start=start.AddDays(-(int)start.DayOfWeek);string? previousMonth=null;
         for(var week=0;week<16;week++)
         {
             var date=start.AddDays(week*7);var month=date.ToString("MMM");
-            if(month!=previousMonth){var monthLabel=SmallText(month,10);monthLabel.TextWrapping=TextWrapping.NoWrap;monthLabel.ToolTip=date.ToString("MMMM yyyy");Grid.SetColumn(monthLabel,week+1);Grid.SetColumnSpan(monthLabel,Math.Min(3,16-week));calendar.Children.Add(monthLabel);}previousMonth=month;
+            if(month!=previousMonth){var monthLabel=SmallText(month,12);monthLabel.TextWrapping=TextWrapping.NoWrap;monthLabel.ToolTip=date.ToString("MMMM yyyy");Grid.SetColumn(monthLabel,week+1);Grid.SetColumnSpan(monthLabel,Math.Min(3,16-week));calendar.Children.Add(monthLabel);}previousMonth=month;
             var days=new UniformGrid{Rows=7};
             for(var day=0;day<7;day++)
             {
@@ -150,7 +159,11 @@ public sealed partial class MainWindow
             Grid.SetRow(days,1);Grid.SetColumn(days,week+1);calendar.Children.Add(days);
         }
         var streak=SmallText($"{streaks.Current} day streak · Longest {streaks.Longest}",12);streak.ToolTip="Streaks use full dated dictation history. A streak remains current if you dictated yesterday but not yet today.";
-        return InsightCard(Ui.Stack(SmallText("Recent activity",16,false),streak,calendar,HeatLegend()));
+        var title=new DockPanel();var navigation=Ui.Row(Ui.Button("‹",()=>{activityOffset--;Navigate("Statistics");}),Ui.Button("›",()=>{if(activityOffset<0)activityOffset++;Navigate("Statistics");}));
+        foreach(var button in navigation.Children.OfType<Button>()){button.Width=28;button.Height=28;button.MinHeight=28;button.Padding=new Thickness(0);button.Margin=new Thickness(4,0,0,0);var next=(string)button.Content=="›";button.IsEnabled=!next||activityOffset<0;button.ToolTip=next?"Next 16 weeks":"Previous 16 weeks";AutomationProperties.SetName(button,(string)button.ToolTip);}
+        DockPanel.SetDock(navigation,Dock.Right);title.Children.Add(navigation);title.Children.Add(SmallText("Your activity",16,false));
+        var period=SmallText($"{start:d MMM yyyy} – {start.AddDays(111):d MMM yyyy}",12);period.ToolTip="Historical local calendar days are preserved in their original timezone. Streaks use all dated dictations.";
+        return InsightCard(Ui.Stack(title,streak,period,calendar,HeatLegend()));
     }
     private UIElement BuildCompactSavingsChart(IReadOnlyList<SavingsDay> days,DateOnly today,string summary)
     {
@@ -160,9 +173,9 @@ public sealed partial class MainWindow
         {
             var fill=new Border{Height=4,HorizontalAlignment=month.Estimate.SavedSeconds<0?HorizontalAlignment.Right:HorizontalAlignment.Left,Opacity=InsightsMetrics.HasEnoughSavingsData(month.Estimate)?1:.4};fill.SetResourceReference(Border.BackgroundProperty,month.Estimate.SavedSeconds<0?"Muted":"Accent");
             var track=new Border{Height=4,Margin=new Thickness(0,6,12,4),Child=fill};track.SetResourceReference(Border.BackgroundProperty,"Border");track.SizeChanged+=(_,_)=>fill.Width=track.ActualWidth*Math.Abs(month.Estimate.SavedSeconds)/max;
-            var item=new StackPanel{Children={SmallText(month.Start.ToString("MMM"),10),track}};item.ToolTip=$"{month.Start:MMMM yyyy}: {month.Estimate.MeasuredDictations} timed dictations, {month.Estimate.MeasuredWords} measured words. Measured estimate {SignedSavings(month.Estimate.SavedSeconds)}. Low samples are faded; negative means slower than typing.";chart.Children.Add(item);
+            var item=new StackPanel{Children={SmallText(month.Start.ToString("MMM"),12),track}};item.ToolTip=$"{month.Start:MMMM yyyy}: {month.Estimate.MeasuredDictations} timed dictations, {month.Estimate.MeasuredWords} measured words. Measured estimate {SignedSavings(month.Estimate.SavedSeconds)}. Low samples are faded; negative means slower than typing.";chart.Children.Add(item);
         }
-        var caption=SmallText(summary,11);caption.TextTrimming=TextTrimming.CharacterEllipsis;caption.TextWrapping=TextWrapping.NoWrap;caption.ToolTip=summary;
+        var caption=SmallText(summary,12);caption.TextTrimming=TextTrimming.CharacterEllipsis;caption.TextWrapping=TextWrapping.NoWrap;caption.ToolTip=summary;
         return new StackPanel{Margin=new Thickness(0,0,0,8),Children={caption,chart}};
     }
     private void OpenSavingsDetails()

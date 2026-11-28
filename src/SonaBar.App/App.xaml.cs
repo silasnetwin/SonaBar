@@ -154,6 +154,7 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--milestone-b")){await InsightsQa.RunAsync(window,controller,Brand.DataRoot,!e.Args.Contains("--milestone-b-empty"));Quit();return;}
             if(e.Args.Contains("--smoke-home-data"))
             {
                 window.Title="SonaBar · DEVELOPMENT PREVIEW — scripted dictations";controller.Settings.StoreHistory=true;
@@ -509,13 +510,20 @@ public partial class App : Application
 }
 public static class Theme
 {
+    private static Palette active=Palette.Light;
+    internal static void ApplyWindow(Window window)
+    {
+        var handle=new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if(window is RecordingOverlay)WindowIntegration.RemoveOverlayFrame(handle);
+        else WindowIntegration.ApplyTitleBar(handle,active.IsDark,Palette.ToWindowColour(active.AppBackground));
+    }
     /// <summary>
     /// Applies the colour system and keeps the native title bar in step with it. Every colour
     /// comes from <see cref="Palette"/>, so there is exactly one place that defines them.
     /// </summary>
     public static void Apply(string choice)
     {
-        var palette = PaletteService.Apply(choice);
+        var palette = PaletteService.Apply(choice);active=palette;
         if (SystemParameters.HighContrast)
         {
             foreach (var key in new[] { "AppBackground", "WindowBackground", "Surface", "SurfaceElevated", "Background", "BackgroundElevated", "Sidebar", "Card", "Hover", "SurfaceHover", "SurfacePressed", "SurfaceSelected", "OverlaySurface" })
@@ -531,9 +539,7 @@ public static class Theme
         }
         foreach (Window window in Application.Current.Windows)
         {
-            var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
-            if(window is RecordingOverlay)WindowIntegration.RemoveOverlayFrame(handle);
-            else WindowIntegration.ApplyTitleBar(handle, palette.IsDark, Palette.ToWindowColour(palette.AppBackground));
+            ApplyWindow(window);
         }
     }
 }

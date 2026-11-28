@@ -482,14 +482,16 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                 var assumed=insertion.LastDeliveryAssumed;
                 checkConfirmed=!assumed;
                 overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
-                double? measuredElapsed;double? processingSeconds;
+                double? measuredElapsed;double? processingSeconds;double? recognitionSeconds;double? insertionSeconds;
                 lock(timingGate)
                 {
+                    double? Interval(string start,string end)=>dictationTimings.TryGetValue(start,out var a)&&dictationTimings.TryGetValue(end,out var b)?Math.Max(0,(b-a).TotalSeconds):null;
+                    recognitionSeconds=Interval("T5","T6");insertionSeconds=Interval("T10","T11");
                     measuredElapsed=dictationTimings.TryGetValue("T11",out var verifiedAt)&&dictationTimings.TryGetValue("T0",out var startedAt)?(verifiedAt-startedAt).TotalSeconds:null;
                     processingSeconds=dictationTimings.TryGetValue("T3",out var stoppedAt)&&measuredElapsed.HasValue?(verifiedAt-stoppedAt).TotalSeconds:null;
                 }
                 var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel)
-                    {ElapsedSeconds=measuredElapsed,ProcessingSeconds=processingSeconds,DeliveryId=dictationDeliveryId};
+                    {ElapsedSeconds=measuredElapsed,ProcessingSeconds=processingSeconds,RecognitionSeconds=recognitionSeconds,InsertionSeconds=insertionSeconds,DeliveryId=dictationDeliveryId};
                 if(!assumed)await Task.Run(()=>{try{History.AddDeliveredDictation(historyEntry,DeliveryOutcome.Confirmed,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }
             else CompleteTimings(false);

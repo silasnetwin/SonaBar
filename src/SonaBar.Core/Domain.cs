@@ -193,6 +193,8 @@ public sealed record HistoryEntry(long Id, DateTimeOffset Timestamp, string Orig
     /// <summary>Confirmed dictation only. Entire start-to-verified-insertion interval, including overlapping processing once.</summary>
     public double? ElapsedSeconds {get;init;}
     public double? ProcessingSeconds {get;init;}
+    public double? RecognitionSeconds {get;init;}
+    public double? InsertionSeconds {get;init;}
     public string? DeliveryId {get;init;}
     public string Text => string.IsNullOrWhiteSpace(Enhanced) ? Original : Enhanced;
     public int WordCount => InsightsMetrics.WordCount(Text);

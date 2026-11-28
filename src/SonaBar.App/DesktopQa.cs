@@ -95,7 +95,7 @@ internal static class DesktopQa
         overlay.Dismiss();if(checks.Any(x=>!x.Value))throw new InvalidOperationException("Desktop QA failed: "+string.Join(", ",checks.Where(x=>!x.Value).Select(x=>x.Key)));
     }
     private static async Task Gate(string root,string name){var watch=Stopwatch.StartNew();while(!File.Exists(Path.Combine(root,name))&&watch.Elapsed<TimeSpan.FromSeconds(90))await Task.Delay(200);}
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T:DependencyObject
+    internal static IEnumerable<T> Descendants<T>(DependencyObject root) where T:DependencyObject
     {for(var i=0;i<VisualTreeHelper.GetChildrenCount(root);i++){var child=VisualTreeHelper.GetChild(root,i);if(child is T value)yield return value;foreach(var nested in Descendants<T>(child))yield return nested;}}
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint handle);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint handle,out int processId);

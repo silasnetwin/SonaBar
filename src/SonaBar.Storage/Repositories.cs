@@ -86,6 +86,7 @@ public sealed class HistoryRepository
             CREATE TABLE IF NOT EXISTS statistics(language TEXT NOT NULL, application TEXT NOT NULL, model TEXT NOT NULL, dictations INTEGER NOT NULL, duration REAL NOT NULL, words INTEGER NOT NULL, PRIMARY KEY(language,application,model));
             CREATE TABLE IF NOT EXISTS savings_daily(day TEXT PRIMARY KEY, dictations INTEGER NOT NULL, words INTEGER NOT NULL, elapsed REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS delivery_receipts(id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS voice_daily(day TEXT NOT NULL, language TEXT NOT NULL, dictations INTEGER NOT NULL, words INTEGER NOT NULL, duration REAL NOT NULL, changed INTEGER NOT NULL, recognition_count INTEGER NOT NULL, recognition REAL NOT NULL, insertion_count INTEGER NOT NULL, insertion REAL NOT NULL, PRIMARY KEY(day,language));
             CREATE TABLE IF NOT EXISTS dictation_verified_daily(day TEXT PRIMARY KEY, dictations INTEGER NOT NULL, improved INTEGER NOT NULL, processing_count INTEGER NOT NULL, processing_seconds REAL NOT NULL);
             """;
         cmd.ExecuteNonQuery();
@@ -133,6 +134,15 @@ public sealed class HistoryRepository
             cmd.CommandText="INSERT INTO dictation_verified_daily VALUES($day,1,$improved,$processing_count,$processing) ON CONFLICT(day) DO UPDATE SET dictations=dictations+1,improved=improved+$improved,processing_count=processing_count+$processing_count,processing_seconds=processing_seconds+$processing";
             cmd.ExecuteNonQuery();
         }
+        if(entry.DeliveryId is not null&&InsightsMetrics.IsDictation(entry.Application))
+        {
+            double? Valid(double? value)=>value is double v&&double.IsFinite(v)&&v>=0&&entry.ProcessingSeconds is double post&&double.IsFinite(post)&&post>=0&&entry.ElapsedSeconds is double e&&double.IsFinite(e)&&e>=entry.Duration&&post<=e&&v<=post?v:null;
+            var recognition=Valid(entry.RecognitionSeconds);var insertion=Valid(entry.InsertionSeconds);
+            cmd.Parameters.AddWithValue("$rc",recognition.HasValue?1:0);cmd.Parameters.AddWithValue("$rs",recognition??0);
+            cmd.Parameters.AddWithValue("$ic",insertion.HasValue?1:0);cmd.Parameters.AddWithValue("$is",insertion??0);
+            cmd.CommandText="INSERT INTO voice_daily VALUES($day,$language,1,$words,$duration,$improved,$rc,$rs,$ic,$is) ON CONFLICT(day,language) DO UPDATE SET dictations=dictations+1,words=words+$words,duration=duration+$duration,changed=changed+$improved,recognition_count=recognition_count+$rc,recognition=recognition+$rs,insertion_count=insertion_count+$ic,insertion=insertion+$is";
+            cmd.ExecuteNonQuery();
+        }
         if(!string.IsNullOrWhiteSpace(entry.Enhanced)&&entry.Enhanced!=entry.Original)
         { cmd.CommandText="UPDATE improvement_totals SET count=count+1 WHERE id=1";cmd.ExecuteNonQuery(); }
         transaction.Commit();
@@ -159,7 +169,7 @@ public sealed class HistoryRepository
     public void Delete(long id) { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM history WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id); cmd.ExecuteNonQuery(); }
     public bool UpdateRetainedText(long id,string text)
     {
-        if(id<=0||string.IsNullOrWhiteSpace(text)||text.Length>50000)throw new ArgumentException("Enter 1–50,000 characters of saved text.");
+        if(id<=0||string.IsNullOrWhiteSpace(text)||text.Length>50000)throw new ArgumentException("Enter 1â€“50,000 characters of saved text.");
         using var db=Open();using var command=db.CreateCommand();command.CommandText="UPDATE history SET enhanced=$text WHERE id=$id";command.Parameters.AddWithValue("$id",id);command.Parameters.AddWithValue("$text",text);return command.ExecuteNonQuery()==1;
     }
     /// <summary>Explicit session undo only. Does not replay usage, timing or delivery aggregates.</summary>
@@ -175,7 +185,7 @@ public sealed class HistoryRepository
     public void ResetStatistics()
     {
         using var db=Open();using var transaction=db.BeginTransaction();using var command=db.CreateCommand();
-        command.Transaction=transaction;command.CommandText="DELETE FROM statistics; DELETE FROM daily_activity; DELETE FROM savings_daily; DELETE FROM delivery_receipts; DELETE FROM dictation_verified_daily; UPDATE improvement_totals SET count=0";
+        command.Transaction=transaction;command.CommandText="DELETE FROM statistics; DELETE FROM daily_activity; DELETE FROM savings_daily; DELETE FROM delivery_receipts; DELETE FROM dictation_verified_daily; DELETE FROM voice_daily; UPDATE improvement_totals SET count=0";
         command.ExecuteNonQuery();transaction.Commit();
     }
     public long TextImprovements()
@@ -205,6 +215,13 @@ public sealed class HistoryRepository
         using var reader=cmd.ExecuteReader();var days=new List<SavingsDay>();
         while(reader.Read())days.Add(new(DateOnly.ParseExact(reader.GetString(0),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),reader.GetInt64(1),reader.GetInt64(2),reader.GetInt64(3),reader.GetDouble(4)));
         return days;
+    }
+    public IReadOnlyList<VoiceDay> VoiceDays()
+    {
+        using var db=Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT day,language,dictations,words,duration,changed,recognition_count,recognition,insertion_count,insertion FROM voice_daily ORDER BY day";
+        using var r=cmd.ExecuteReader();var rows=new List<VoiceDay>();
+        while(r.Read())rows.Add(new(DateOnly.ParseExact(r.GetString(0),"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),r.GetString(1),r.GetInt64(2),r.GetInt64(3),r.GetDouble(4),r.GetInt64(5),r.GetInt64(6),r.GetDouble(7),r.GetInt64(8),r.GetDouble(9)));
+        return rows;
     }
     public InsightsSnapshot Insights()
     {

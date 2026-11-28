@@ -38,3 +38,8 @@ Status: implemented means useful code exists; partial explicitly retains missing
 ## Next gates
 
 Finish Milestone A's physical foreground/replay/tray and cross-monitor/DPI checks before marking the whole milestone complete. Then B: advanced Insights/Voice Profile/Highlights; C: Vibe Coding; D: Notetaker/local MCP; E: connectors/updates. The earlier speech-quality and marker-loss limitations remain tracked rather than silently declared solved. No subscription, referral, billing or team feature was added.
+
+
+## Milestone B update — 28 November 2026
+
+Supersedes the earlier “B not started” status: B was explicitly authorized and implemented. Advanced Insights now has 16-week calendar navigation/legible labels and operation-completion refresh, retaining real icons/categories/standard/custom periods/savings coverage. Voice Profile is implemented with measured speed/length/correction-output/stage trends, new dated engine language metadata, typing comparison and optional explicit calibration. Highlights is implemented with original native preview, four summary periods, five themes, three high-resolution formats, explicit copy/export and public-only application labels. Dependencies: existing aggregate SQLite storage/WPF; impact: bounded on-demand rendering, no idle model/network task. Privacy: no new transcript retention, no account/path/window-title/dictionary export. Verification: 500/500 tests, 47/47 populated and empty UI checks, controlled process restart and actual native screenshots. Fine-grained grammar/spelling attribution, unknown Parakeet language IDs, physical clipboard/file-picker/mixed-DPI checks remain limitations. Full evidence: INSIGHTS_MILESTONE_B.md. C–E remain deferred.

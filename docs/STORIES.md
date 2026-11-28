@@ -17,3 +17,16 @@ UX: Global shortcut, Home, tray or Mini → intentional dictation/real Notetaker
 - [ ] Physical tray keyboard/hover/fullscreen/mixed-DPI checks and history dialogs/export walkthrough.
 
 Do not start B–E before finishing the remaining A gates. See v2/DESKTOP_MILESTONE_A.md for measured scopes and manual steps.
+
+
+## B1 — Measured Insights and private Highlights
+
+User explicitly authorized B; the earlier A physical gates remain tracked.
+
+- [x] Preserve statistics and receipt/outcome exclusions; additive future stage/language aggregates.
+- [x] Period-aware Voice Profile, sample/coverage labels, personal typing comparison and explicit optional calibration.
+- [x] Original native Highlights, four periods/five themes/three high-resolution formats, preview/export/copy command.
+- [x] 500/500 regression; 47/47 populated and empty UI checks; native light/dark screenshots and process-restart receipt persistence.
+- [ ] Physical clipboard-image paste/file-picker walkthrough and mixed-DPI/high-contrast review.
+
+Stop after B. C–E remain deferred.
