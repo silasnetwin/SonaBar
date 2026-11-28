@@ -74,6 +74,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
 {
     private readonly AutomationProbe probe = new();
     private nint lastExternalWindow;
+    private uint lastExternalProcessId;
     private bool restoreCaretOnInsert;
     /// <summary>
     /// Runs an inspection on the interface thread. Set by the application at start-up. It is
@@ -90,13 +91,21 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     {
         var hwnd=Native.GetForegroundWindow();
         if(hwnd==0||!Native.IsWindow(hwnd)||Native.GetWindowTextLength(hwnd)==0||IsOwnWindow(hwnd))return;
-        lastExternalWindow=hwnd;
+        lastExternalWindow=hwnd;Native.GetWindowThreadProcessId(hwnd,out lastExternalProcessId);
     }
     /// <summary>
     /// When SonaBar is foreground, restore the last external window before capturing the
     /// target. This is what makes the Start button in the app work for the app behind it.
     /// If the remembered window is gone, walk the Z-order for the next visible window.
     /// </summary>
+    /// <summary>Explicit replay must not fall through to another window if the remembered target disappeared.</summary>
+    public bool TryRestoreRememberedTarget(out nint expectedWindow,out uint expectedProcessId)
+    {
+        expectedWindow=lastExternalWindow;expectedProcessId=lastExternalProcessId;
+        if(lastExternalWindow==0||!Native.IsWindow(lastExternalWindow)||IsOwnWindow(lastExternalWindow))return false;
+        Native.GetWindowThreadProcessId(lastExternalWindow,out var actual);
+        return actual==expectedProcessId&&TryActivateWindow(lastExternalWindow);
+    }
     public void PreferExternalTarget(bool restoreCaretOnInsert=false)
     {
         var foreground=Native.GetForegroundWindow();
@@ -111,7 +120,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         {
             if(Native.IsWindowVisible(candidate)&&Native.GetWindowTextLength(candidate)>0&&TryActivateWindow(candidate))
             {
-                lastExternalWindow=candidate;
+                lastExternalWindow=candidate;Native.GetWindowThreadProcessId(candidate,out lastExternalProcessId);
                 this.restoreCaretOnInsert=restoreCaretOnInsert;
                 return;
             }

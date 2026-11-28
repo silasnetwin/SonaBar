@@ -354,6 +354,17 @@ public static class WindowIntegration
         var y=savedY.HasValue?point.Y:area.Bottom-pixelHeight-(int)(32*dpi/96);
         Native.SetWindowPos(window,0,Math.Clamp(x,area.Left,area.Right-pixelWidth),Math.Clamp(y,area.Top,area.Bottom-pixelHeight),pixelWidth,pixelHeight,0x0010|0x0004);
     }
+    public static void PositionMiniPanel(nint panel,nint anchor,double width,double height)
+    {
+        if(!Native.GetWindowRect(anchor,out var rect))return;
+        var point=new System.Drawing.Point(rect.Left+(rect.Right-rect.Left)/2,rect.Top);
+        var area=System.Windows.Forms.Screen.FromPoint(point).WorkingArea;
+        var monitor=Native.MonitorFromPoint(new Native.POINT{X=point.X,Y=point.Y},2);
+        if(Native.GetDpiForMonitor(monitor,0,out var dpi,out _)!=0)dpi=96;
+        var w=Math.Min(area.Width,(int)Math.Ceiling(width*dpi/96));var h=Math.Min(area.Height,(int)Math.Ceiling(height*dpi/96));var gap=(int)(8*dpi/96);
+        var y=rect.Top-h-gap;if(y<area.Top)y=rect.Bottom+gap;
+        Native.SetWindowPos(panel,0,Math.Clamp(point.X-w/2,area.Left,area.Right-w),Math.Clamp(y,area.Top,area.Bottom-h),w,h,0x0010|0x0004);
+    }
     public static (int Left,int Top) WindowPosition(nint window){if(!Native.GetWindowRect(window,out var rect))throw new InvalidOperationException("Could not save overlay position.");return(rect.Left,rect.Top);}
     public static void RemoveOverlayFrame(nint handle)
     {

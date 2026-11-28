@@ -47,6 +47,7 @@ public sealed partial class MainWindow : ThemedWindow
     [
         ("Home","Overview"),
         ("General","General"),
+        ("SonaBar Mini","Mini"),
         ("Dictation","Dictation"),
         ("Writing","Writing"),
         ("Models","Models"),
@@ -94,12 +95,12 @@ public sealed partial class MainWindow : ThemedWindow
         pageHeader.ColumnDefinitions.Add(new ColumnDefinition());
         pageHeader.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         pageHeader.Children.Add(Ui.Stack(heading,subtitle));
-        pageSettingsSave=Ui.Button("Save settings",()=>{c.SaveSettings();c.Inform("Settings saved");});
+        pageSettingsSave=Ui.Button("Save settings",()=>{if(currentPage=="Mini")c.SaveDesktopPreferences();else c.SaveSettings();c.Inform("Settings saved");});
         pageSettingsSave.VerticalAlignment=VerticalAlignment.Top;
         Grid.SetColumn(pageSettingsSave,1);pageHeader.Children.Add(pageSettingsSave);
         content.Children.Add(pageHeader);
         page.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        page.Focusable=false; page.IsTabStop=false;
+        page.Focusable=false; page.IsTabStop=false;page.VerticalContentAlignment=VerticalAlignment.Stretch;
         pageScroll.Content=page; pageScroll.Margin=new Thickness(0,2,0,10); pageScroll.HorizontalAlignment=HorizontalAlignment.Stretch; pageScroll.HorizontalContentAlignment=HorizontalAlignment.Stretch; Grid.SetRow(pageScroll,1); content.Children.Add(pageScroll);
         var surface=new Border{CornerRadius=new CornerRadius(20,20,0,0),Child=content,Margin=new Thickness(0,8,8,0)};
         surface.SetResourceReference(Border.BackgroundProperty,"Surface");
@@ -273,7 +274,7 @@ public sealed partial class MainWindow : ThemedWindow
         border.SetResourceReference(Border.BorderBrushProperty,"Line");
         return border;
     }
-    private static bool IsSettingsPage(string name) => name is "General" or "Dictation" or "Writing" or "Audio" or "Shortcuts" or "Privacy" or "Advanced" or "Debug" or "Languages";
+    private static bool IsSettingsPage(string name) => name is "Mini" or "General" or "Dictation" or "Writing" or "Audio" or "Shortcuts" or "Privacy" or "Advanced" or "Debug" or "Languages";
     private void DictationAction()
     {
         if(c.Machine.State==OperationState.Recording)c.ToggleDictation();
@@ -335,7 +336,7 @@ public sealed partial class MainWindow : ThemedWindow
             selectingPage=false;
         }
         if(navRow is not null)navRow.Visibility=name=="Welcome"?Visibility.Collapsed:Visibility.Visible;
-        heading.Text=name switch { "Overview"=>"SonaBar","Statistics"=>"Insights","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
+        heading.Text=name switch { "Overview"=>"SonaBar","Mini"=>"SonaBar Mini","Statistics"=>"Insights","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
         // Home and onboarding carry their own headline; a second title above them only
         // repeats the message and pushes the actual content down.
         var showHeader = name is not ("Welcome" or "Overview");
@@ -346,6 +347,7 @@ public sealed partial class MainWindow : ThemedWindow
             "Welcome"=>"A private Windows dictation app.",
             "Overview"=>"Private, offline speech to text. Your words stay on this PC.",
             "General"=>"Appearance, startup and shortcuts.",
+            "Mini"=>"A quiet companion for local dictation.",
             "Dictation"=>"Make speech recognition work your way.",
             "Writing"=>"Local rewriting, translation and selected-text actions.",
             "Models"=>"Manage the local engines behind your workflow.",
@@ -368,8 +370,9 @@ public sealed partial class MainWindow : ThemedWindow
         };
         UIElement destination = name switch
         {
-            "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
+        pageScroll.VerticalScrollBarVisibility=InSettingsWorkspace(name)?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;
         pageScroll.ScrollToTop();
         UpdateFooter();
@@ -673,7 +676,7 @@ public sealed partial class MainWindow : ThemedWindow
         var copy=Ui.Button("Copy",()=> {if(list.SelectedItem is HistoryEntry h)c.Clipboard.SetText(h.Text);});
         var reuse=Ui.Button("Reuse",()=> {if(list.SelectedItem is HistoryEntry h){c.SetResult(h.Text);Navigate("Overview");}});
         var delete=Ui.Button("Delete",()=> {if(list.SelectedItem is HistoryEntry h&&Confirm("Delete this history entry?")){c.History.Delete(h.Id);Refresh();}});
-        var clear=Ui.Button("Clear history",()=> {if(Confirm("Permanently delete all transcription history? Lifetime statistics will remain.")){c.History.ClearHistory();Refresh();}});
+        var clear=Ui.Button("Clear history",()=> {if(Confirm("Permanently delete all transcription history? Lifetime statistics will remain.")){deletedHistoryUndo=null;c.History.ClearHistory();Refresh();}});
         void UpdateActions() { var has=list.SelectedItem is HistoryEntry; copy.IsEnabled=reuse.IsEnabled=delete.IsEnabled=has; clear.IsEnabled=list.Items.Count>0; }
         void Refresh()
         {
@@ -699,7 +702,7 @@ public sealed partial class MainWindow : ThemedWindow
         string Breakdown(IEnumerable<string> lines) => string.Join("\n",lines) is { Length:>0 } text ? text : "No data yet.";
         return Ui.Stack(summary,Ui.Card(Ui.Text("Languages",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Language).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Words):N0} words"))),Ui.Text("Applications",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Application).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Dictations):N0} dictations"))),Ui.Text("Models",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Model).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Dictations):N0} dictations"))),Ui.Text("These totals stay on this PC and never include transcript text.",12,true)),Ui.Button("Reset lifetime statistics",()=> {if(Confirm("Permanently reset lifetime statistics?")){c.History.ResetStatistics();Navigate("Statistics");}}));
     }
-    private UIElement Privacy()=>Ui.Stack(Ui.Card(Ui.Text("Private by design",22),Ui.Text("No telemetry. No accounts. No uploaded recordings. Speech and writing models run locally. Internet is used only when you download models.",14,true),Ui.Check("Store transcription history on this computer",c.Settings.StoreHistory,x=>c.Settings.StoreHistory=x),Ui.Text("Keep transcript history for",13,true),Ui.Choice(new[]{0,7,30,90,365},c.Settings.HistoryRetentionDays,x=>c.Settings.HistoryRetentionDays=x),Ui.Text("0 means keep it until you clear it. New SonaBar installations keep history off by default. Turning history off prevents new transcript storage. Existing history remains until you clear it. Lifetime totals contain counts, languages, model names and application names; reset them in Statistics.",13,true),Ui.Button("Clear all history",()=> {if(Confirm("Permanently delete all saved history?"))c.History.ClearHistory();}),Ui.Button("Open local data folder",()=>Process.Start(new ProcessStartInfo(Brand.DataRoot){UseShellExecute=true}))));
+    private UIElement Privacy()=>Ui.Stack(Ui.Card(Ui.Text("Private by design",22),Ui.Text("No telemetry. No accounts. No uploaded recordings. Speech and writing models run locally. Internet is used only when you download models.",14,true),Ui.Check("Store transcription history on this computer",c.Settings.StoreHistory,x=>{c.Settings.StoreHistory=x;if(!x)deletedHistoryUndo=null;}),Ui.Text("Keep transcript history for",13,true),Ui.Choice(new[]{0,7,30,90,365},c.Settings.HistoryRetentionDays,x=>c.Settings.HistoryRetentionDays=x),Ui.Text("0 means keep it until you clear it. New SonaBar installations keep history off by default. Turning history off prevents new transcript storage. Existing history remains until you clear it. Lifetime totals contain counts, languages, model names and application names; reset them in Statistics.",13,true),Ui.Button("Clear all history",()=> {if(Confirm("Permanently delete all saved history?")){deletedHistoryUndo=null;c.History.ClearHistory();}}),Ui.Button("Open local data folder",()=>Process.Start(new ProcessStartInfo(Brand.DataRoot){UseShellExecute=true}))));
     private UIElement Advanced()
     {
         var threadLabels = new[] { "Auto" }.Concat(Enumerable.Range(1, Environment.ProcessorCount).Select(value => value == 1 ? "1 thread" : value + " threads")).ToArray();

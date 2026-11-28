@@ -85,6 +85,8 @@ public sealed class AppSettings
     public bool ShowQuickActions {get;set;} = true;
     /// <summary>Opt-in brief confirmation inside the compact recording pill. Errors stay visible.</summary>
     public bool ShowSuccessConfirmation {get;set;}
+    public bool ShowMiniWhenIdle {get;set;}
+    public bool AutoHideMini {get;set;}
     public bool SelectionActions { get; set; } = true;
     public bool RemoveFillers { get; set; }
     /// <summary>Legacy preference retained for file compatibility. Model grammar is review-only.</summary>

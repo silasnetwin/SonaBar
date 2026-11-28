@@ -77,3 +77,8 @@ Post-launch observation: sanitized logs independently confirm one Translate acti
 ## Deterministic self-correction checkpoint
 
 **Partial:** corrected both reported weekday failures and expanded conservative German/English typed replacements for dates, times, quantities, names, locations and technical terms. Full **470-test** suite and pure-text timing comparison pass. Ordinary dictation still invokes no writing model. Original raw/processed comparison is retained in memory. The marker-free `1011 Uhr` example remains unresolved; no guessed digit deletion. Broader contextual correction and paired audio diagnosis stay pending. See SELF_CORRECTION.md. No ecosystem milestone started.
+
+
+## Current expansion checkpoint — 28 November 2026
+
+**Milestone A desktop foundation implemented; final physical gates remain open.** Mini hover/interactive panel/idle controls, themed tray and explicit replay, responsive Home retained-history actions and independently scrolling Settings are implemented with 483-test regression, real UI capture and one approved microphone check. FEATURE_PARITY.md is the current full feature audit; DESKTOP_MILESTONE_A.md records verification and resource scope. Calendar data still needs optional connectors; no fake Connect buttons were added. Final foreground replay, physical tray/hover and multi-monitor/fullscreen/DPI checks remain before declaring all of A complete. **Do not start B–E yet.** Speech models and self-correction improvements remain unchanged.

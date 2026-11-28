@@ -22,10 +22,17 @@ public sealed class RecordingOverlay : ThemedWindow
     private readonly Button actions;
     private readonly Button finish;
     private bool notice;
+    private MiniToolbar? miniToolbar;
+    private readonly DispatcherTimer hoverDismiss=new(){Interval=TimeSpan.FromMilliseconds(300)};
+    private readonly DispatcherTimer idleDismiss=new(){Interval=TimeSpan.FromSeconds(8)};
     private string? errorDetails;
     private OperationState state;
     public RecordingOverlay(AppController controller)
     {
+        hoverDismiss.Tick+=(_,_)=>{hoverDismiss.Stop();if(!IsMouseOver&&miniToolbar?.IsMouseOver!=true)miniToolbar?.Hide();};
+        idleDismiss.Tick+=(_,_)=>{idleDismiss.Stop();if(!IsMouseOver&&miniToolbar?.IsMouseOver!=true&&!controller.Busy){miniToolbar?.Hide();Hide();}};
+        MouseEnter+=(_,_)=>{idleDismiss.Stop();if(state==OperationState.Idle&&!notice&&!controller.Busy)ShowHoverControls();};
+        MouseLeave+=(_,_)=>{hoverDismiss.Start();ArmIdleHide();};
         this.controller=controller;Width=76;Height=29;WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=false;Topmost=true;ShowActivated=false;ShowInTaskbar=false;
         SetResourceReference(BackgroundProperty,"OverlaySurface");
         caption.SetResourceReference(TextBlock.ForegroundProperty,"OverlayInk");
@@ -60,7 +67,7 @@ public sealed class RecordingOverlay : ThemedWindow
         MouseLeftButtonDown+=(_,e)=>{if(e.OriginalSource==pill||e.OriginalSource==caption||e.OriginalSource==detail){DragMove();var position=WindowIntegration.WindowPosition(new WindowInteropHelper(this).Handle);controller.Settings.OverlayPixelLeft=position.Left;controller.Settings.OverlayPixelTop=position.Top;controller.SettingsStore.Save(controller.Settings);}};
         timer=new DispatcherTimer(TimeSpan.FromMilliseconds(100),DispatcherPriority.Render,(_,_)=>{if(state==OperationState.Recording)detail.Text=$"{clock.Elapsed:mm\\:ss}  ·  On this PC";},Dispatcher);timer.Stop();
         dismiss=new DispatcherTimer{Interval=TimeSpan.FromSeconds(7)};dismiss.Tick+=(_,_)=>{dismiss.Stop();notice=false;if(!controller.Busy)Hide();};
-        Closed+=(_,_)=>{timer.Stop();dismiss.Stop();waveform.Stop();};
+        Closed+=(_,_)=>{timer.Stop();dismiss.Stop();hoverDismiss.Stop();idleDismiss.Stop();miniToolbar?.Close();waveform.Stop();};
     }
     /// <summary>Cuts the window into a rounded shape so the corners belong to the desktop.</summary>
     private void ApplyShape()
@@ -73,9 +80,23 @@ public sealed class RecordingOverlay : ThemedWindow
         var radius=(int)Math.Round(ActualHeight/2*dpi.DpiScaleX);
         WindowIntegration.ApplyRoundedRegion(handle,width,height,radius);
     }
+    internal void ShowHoverControls()
+    {
+        if(controller.Busy||notice||state!=OperationState.Idle)return;
+        miniToolbar??=new MiniToolbar(controller,this){Entered=()=>{hoverDismiss.Stop();idleDismiss.Stop();},PointerLeft=()=>{hoverDismiss.Start();ArmIdleHide();}};
+        miniToolbar.Reveal();
+    }
+    public void ShowMini()
+    {
+        if(controller.Busy)return;
+        dismiss.Stop();notice=false;state=OperationState.Idle;UseCompact();waveform.Stop();Reveal();ArmIdleHide();
+    }
+    private void ArmIdleHide(){if(controller.Settings.AutoHideMini&&!controller.Busy){idleDismiss.Stop();idleDismiss.Start();}}
+    public void RefreshIdle(){if(controller.Busy)return;if(controller.Settings.ShowMiniWhenIdle)ShowMini();else Dismiss();}
+    internal bool IsWaveformAnimating=>waveform.IsAnimating;
     public void AddLevel(float value){if(state==OperationState.Recording)waveform.Add(value);}
-    public void ShowPreparing(){dismiss.Stop();notice=false;UseCompact();waveform.Stop();Reveal();finish.Visibility=Visibility.Collapsed;waveform.Visibility=Visibility.Visible;actions.Content="×";SetCircle("Accent",Ui.EarIcon(20));caption.Text="Getting ready…";detail.Text="On this PC";}
-    public void Dismiss(){dismiss.Stop();notice=false;waveform.Stop();pill.BeginAnimation(OpacityProperty,null);Hide();}
+    public void ShowPreparing(){idleDismiss.Stop();miniToolbar?.Hide();dismiss.Stop();notice=false;UseCompact();waveform.Stop();Reveal();finish.Visibility=Visibility.Collapsed;waveform.Visibility=Visibility.Visible;actions.Content="×";SetCircle("Accent",Ui.EarIcon(20));caption.Text="Getting ready…";detail.Text="On this PC";}
+    public void Dismiss(){idleDismiss.Stop();hoverDismiss.Stop();miniToolbar?.Hide();dismiss.Stop();notice=false;waveform.Stop();pill.BeginAnimation(OpacityProperty,null);Hide();}
     private void Reveal()
     {
         if(IsVisible)return;
@@ -87,7 +108,8 @@ public sealed class RecordingOverlay : ThemedWindow
     public void SetState(OperationState value)
     {
         state=value;
-        if(value==OperationState.Idle){timer.Stop();waveform.Stop();if(!notice)Hide();return;}
+        if(value==OperationState.Idle){timer.Stop();waveform.Stop();miniToolbar?.Hide();if(!notice){if(controller.Settings.ShowMiniWhenIdle)ShowMini();else Hide();}return;}
+        idleDismiss.Stop();miniToolbar?.Hide();
         dismiss.Stop();notice=false;UseCompact();Reveal();actions.Content="×";finish.Visibility=value==OperationState.Recording?Visibility.Visible:Visibility.Collapsed;
         waveform.Visibility=value is OperationState.Recording or OperationState.Transcribing or OperationState.Enhancing or OperationState.Inserting?Visibility.Visible:Visibility.Collapsed;
         if(value==OperationState.Recording)
@@ -171,6 +193,7 @@ public sealed class Waveform : FrameworkElement
     private double processingPhase;
     private double processingMix;
     public Waveform(){Width=94;Height=30;rendering=(_,_)=>Tick();Unloaded+=(_,_)=>Stop();}
+    internal bool IsAnimating=>active;
     public void BeginListening()
     {
         processing=false;processingMix=0;target=0;Array.Fill(values,0);Array.Fill(history,0);lastFrame=Stopwatch.GetTimestamp();SetActive(true);InvalidateVisual();

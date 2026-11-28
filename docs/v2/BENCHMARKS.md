@@ -101,3 +101,8 @@ Continued `9b9b79b`. Consolidated overlapping deterministic cleanup paths; fixed
 Both reported weekday examples now match the requested output. Bare `1011 Uhr` deliberately stays unchanged: lost acoustic evidence cannot safely be reconstructed from text. Raw-versus-cleaned provenance on the original recordings remains unverified; public supplied strings were replayed against the old deployed assembly and current pipeline. Existing in-memory Style comparison retains raw ASR before cleanup.
 
 Full regression **470/470**, zero skipped. New failure-first coverage and controller tests preserve ambiguity and prove no writing-model call. Measured warm short cleanup ~0.01 ms, long corrected prose ~0.30 ms median / ~0.32 ms P95; first new pipeline call ~3.90 ms. No new background inference. Published-app smoke passes; no new microphone/physical insertion claim. See SELF_CORRECTION.md for exact cases, limitations, allocation/performance data and evidence.
+
+
+## Desktop A UI overhead — 28 November 2026
+
+No ASR benchmark repeated. Isolated unloaded-model app, ~10 seconds each: Mini hidden average CPU 0.0127%, resident peak 199.8 MiB, dedicated GPU 24.8 MiB; static Mini visible average CPU rounded 0.0000% at counter resolution, resident peak 186.0 MiB, GPU 21.1 MiB. These short intervals do not prove zero cost or a memory improvement. Initial old-app startup sample is excluded. Approved microphone: 39 real levels, quiet peak .012479, stopped/deleted, no recognition/insertion. Initial owned replay 126.54 ms before final identity hardening; final foreground automation refused input, so new physical replay latency remains unverified. Exact scopes and artifacts: DESKTOP_MILESTONE_A.md.

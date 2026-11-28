@@ -157,6 +157,20 @@ public sealed class HistoryRepository
         return result;
     }
     public void Delete(long id) { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "DELETE FROM history WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id); cmd.ExecuteNonQuery(); }
+    public bool UpdateRetainedText(long id,string text)
+    {
+        if(id<=0||string.IsNullOrWhiteSpace(text)||text.Length>50000)throw new ArgumentException("Enter 1–50,000 characters of saved text.");
+        using var db=Open();using var command=db.CreateCommand();command.CommandText="UPDATE history SET enhanced=$text WHERE id=$id";command.Parameters.AddWithValue("$id",id);command.Parameters.AddWithValue("$text",text);return command.ExecuteNonQuery()==1;
+    }
+    /// <summary>Explicit session undo only. Does not replay usage, timing or delivery aggregates.</summary>
+    public bool RestoreRetainedEntry(HistoryEntry entry)
+    {
+        if(entry.Id<=0||!double.IsFinite(entry.Duration)||entry.Duration<0)throw new ArgumentException("Invalid retained history entry.");
+        using var db=Open();using var command=db.CreateCommand();
+        command.CommandText="INSERT OR IGNORE INTO history(id,stamp,original,enhanced,duration,language,application,model) VALUES($id,$stamp,$original,$enhanced,$duration,$language,$application,$model)";
+        command.Parameters.AddWithValue("$id",entry.Id);command.Parameters.AddWithValue("$stamp",entry.Timestamp.ToUniversalTime().ToString("O"));command.Parameters.AddWithValue("$original",entry.Original);command.Parameters.AddWithValue("$enhanced",entry.Enhanced);command.Parameters.AddWithValue("$duration",entry.Duration);command.Parameters.AddWithValue("$language",entry.Language);command.Parameters.AddWithValue("$application",entry.Application);command.Parameters.AddWithValue("$model",entry.Model);
+        return command.ExecuteNonQuery()==1;
+    }
     public void ClearHistory() { using var db = Open(); using var cmd = db.CreateCommand(); cmd.CommandText = "PRAGMA secure_delete=ON; DELETE FROM history; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;"; cmd.ExecuteNonQuery(); }
     public void ResetStatistics()
     {

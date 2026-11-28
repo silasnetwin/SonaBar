@@ -149,14 +149,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>The explicit state of the application, shown in the status bar.</summary>
     public Readiness Readiness { get => readiness; private set { readiness = value; Changed(); Changed(nameof(StageLabel)); Changed(nameof(PresenceLabel)); } }
     /// <summary>The current state without decoration; the footer draws the coloured status dot.</summary>
-    public string PresenceLabel => readiness.Label;
+    public string PresenceLabel => Paused&&!Busy?"Paused":readiness.Label;
     /// <summary>A short readiness label for the status bar.</summary>
-    public string StageLabel => readiness.Label + (string.IsNullOrEmpty(readiness.Detail) ? "" : " · " + readiness.Detail);
+    public string StageLabel => Paused&&!Busy?"Paused":readiness.Label + (string.IsNullOrEmpty(readiness.Detail) ? "" : " · " + readiness.Detail);
     private TaskCompletionSource idleSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public string Status { get => status; private set { status = value; Changed(); } }
     public string LastText { get => lastText; private set { lastText = value; Changed(); } }
     public bool Busy => starting || Machine.State is not OperationState.Idle;
-    public bool Paused { get; set; }
+    private bool paused;
+    public bool Paused {get=>paused;set{if(paused==value)return;paused=value;Changed();Changed(nameof(PresenceLabel));Changed(nameof(StageLabel));}}
     public string LastSpeechModel {get;private set;}="";
     public string LastRequestedSpeechLanguage {get;private set;}="";
     public string LastReportedSpeechLanguage {get;private set;}="";
@@ -342,7 +343,29 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         History.Prune(Settings.HistoryRetentionDays);
         if(!Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase))WindowIntegration.SetStartup(Settings.LaunchAtLogin);
         Theme.Apply(Settings.Theme);
+        overlay?.RefreshIdle();
     }
+    public event Action<string>? WorkspaceRequested;
+    public void OpenWorkspace(string page)=>WorkspaceRequested?.Invoke(page);
+    public void SaveDesktopPreferences(){SettingsStore.Save(Settings);overlay?.RefreshIdle();}
+    public async Task PasteLastTranscriptAsync()
+    {
+        if(string.IsNullOrWhiteSpace(LastText))throw new InvalidOperationException("There is no transcript in this session.");
+        var text=LastText;
+        await RunExclusiveAsync(async token=>
+        {
+            if(!insertion.TryRestoreRememberedTarget(out var expectedWindow,out var expectedProcess))throw new InvalidOperationException("The previous text window is unavailable. Focus your destination and reopen the tray menu.");
+            var destination=await Task.Run(()=>insertion.CaptureTarget(WriteDeliveryDiagnostic),token).WaitAsync(TextInsertionService.CaptureTimeout+TimeSpan.FromMilliseconds(400),token);
+            if(destination.Window!=expectedWindow||destination.ProcessId!=expectedProcess)throw new InvalidOperationException("The target changed. Focus your destination and reopen the tray menu.");
+            if(!TranscriptReplayPolicy.Allows(text,destination.Executable,destination.WindowTitle))throw new InvalidOperationException("Replay is blocked for terminals and unclassified multiline fields. Copy the transcript into your intended editor instead.");
+            if(!TextInsertionService.IsEditable(destination))throw new InvalidOperationException("Focus an editable, non-password field.");
+            insertion.ForgetReceipt();
+            Status=await insertion.InsertAsync(destination,text,Settings.ProfileFor(destination.Executable) with{PressEnter=false},ClipboardMode.Preserve,token,null,WriteDeliveryDiagnostic);
+            // Replay is not a new dictation and must not inflate usage/timing counters.
+            if(insertion.LastDeliveryAssumed)Notify("Paste sent. Check the destination before trying again.");
+        });
+    }
+    public void ShowMini()=>overlay?.ShowMini();
     public string TemporaryWave() => Path.Combine(Brand.DataRoot, "Temp", Guid.NewGuid() + ".wav");
     public void Notify(string text) { Status = text; overlay?.ShowNotice(text,true); }
     public void Inform(string text) { Status=text; }

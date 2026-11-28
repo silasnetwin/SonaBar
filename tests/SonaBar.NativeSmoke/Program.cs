@@ -6,6 +6,20 @@ using SonaBar.Enhancement;
 using SonaBar.Models;
 using SonaBar.Meetings;
 
+if(args.Length==2&&args[0]=="--owned-input-target")
+{
+    var directory=Path.GetFullPath(args[1]);Directory.CreateDirectory(directory);
+    var thread=new Thread(()=>
+    {
+        var app=new System.Windows.Application();var field=new System.Windows.Controls.TextBox{Name="SonaBarOwnedInput",AcceptsReturn=true,MinHeight=80,Margin=new System.Windows.Thickness(16)};var enters=0;System.Windows.Automation.AutomationProperties.SetAutomationId(field,"SonaBarOwnedInput");System.Windows.Automation.AutomationProperties.SetName(field,"Owned replay input");
+        field.PreviewKeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter)enters++;};
+        var window=new System.Windows.Window{Title="SonaBar · owned insertion test",Width=460,Height=180,Content=field,WindowStartupLocation=System.Windows.WindowStartupLocation.CenterScreen};
+        window.Loaded+=(_,_)=>{window.Activate();field.Focus();File.WriteAllText(Path.Combine(directory,"target-ready.json"),JsonSerializer.Serialize(new{pid=Environment.ProcessId,hwnd=new System.Windows.Interop.WindowInteropHelper(window).Handle.ToInt64()}));};
+        var close=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(30)};close.Tick+=(_,_)=>{close.Stop();window.Close();};close.Start();
+        window.Closed+=(_,_)=>{close.Stop();File.WriteAllText(Path.Combine(directory,"target-result.json"),JsonSerializer.Serialize(new{matched=field.Text=="SonaBar owned replay test.",enters}));};
+        app.Run(window);
+    });thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();return;
+}
 if(args.Length==3&&args[0]=="--self-correction-check")
 {
     var baselineContext=new System.Runtime.Loader.AssemblyLoadContext("cleanup-baseline",true);

@@ -27,6 +27,8 @@ public partial class App : Application
     private AppController? controller;
     private bool quitting;
     private bool smoke;
+    private DesktopTrayMenu? desktopTray;
+    private System.Windows.Forms.ContextMenuStrip? trayBridge;
     private string? downloadedUpdate;
     private System.Windows.Threading.DispatcherTimer? foregroundTracker;
     protected override async void OnStartup(StartupEventArgs e)
@@ -103,28 +105,20 @@ public partial class App : Application
         Mark("services_ready");
         window = new MainWindow(controller);
         if(development)window.Title="SonaBar 2.0 Development";
+        if(smoke)window.Title="SonaBar · DEVELOPMENT PREVIEW — isolated data";
         window.OnboardingCompleted += ShowWindow;
         MainWindow = window;
         var overlay = new RecordingOverlay(controller); controller.AttachOverlay(overlay);
-        tray = new System.Windows.Forms.NotifyIcon { Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "SonaBar.ico")), Text = "SonaBar · Speech to Text", Visible = true };
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        void Item(string title, Action action) => menu.Items.Add(title, null, (_, _) => Dispatcher.Invoke(action));
-        Item("SonaBar", ShowWindow); menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        Item("Start Dictation", controller.ToggleDictation); Item("Edit Selected Text", controller.EditSelection);
-        Item("Settings", ShowSettings);
-        // Every tool lives in the compact window. The tray only provides shortcuts into
-        // that single small surface, never a second workspace.
-        var tools = new System.Windows.Forms.ToolStripMenuItem("Tools");
-        void ToolItem(string title, Action action) => tools.DropDownItems.Add(title, null, (_, _) => Dispatcher.Invoke(action));
-        ToolItem("Home", ShowWindow);
-        ToolItem("History", () => ShowWorkspace("History"));
-        ToolItem("Transcribe File", () => ShowWorkspace("Files"));
-        ToolItem("Meeting Mode", () => ShowWorkspace("Meetings"));
-        ToolItem("All settings", () => ShowWorkspace("General"));
-        menu.Items.Add(tools);
-        var pause = new System.Windows.Forms.ToolStripMenuItem("Pause SonaBar") { CheckOnClick = true }; pause.CheckedChanged += (_, _) => controller.Paused = pause.Checked; menu.Items.Add(pause);
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator()); Item("Quit", Quit);
-        tray.ContextMenuStrip = menu; tray.MouseClick += (_, args) => { if (args.Button == System.Windows.Forms.MouseButtons.Left) Dispatcher.Invoke(ShowWindow); };
+        tray = new System.Windows.Forms.NotifyIcon { Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "SonaBar.ico")), Text = "SonaBar · Speech to Text", Visible = !smoke };
+        controller.WorkspaceRequested+=ShowWorkspace;
+        desktopTray=new DesktopTrayMenu(controller,ShowWindow,Quit,()=>_ = CheckForUpdatesAsync());
+        // NotifyIcon retains Explorer's mouse/keyboard context-menu dispatch. Cancel the
+        // WinForms presentation before drawing, then show the themed native WPF menu.
+        trayBridge=new System.Windows.Forms.ContextMenuStrip();
+        trayBridge.Opening+=(_,args)=>{args.Cancel=true;Dispatcher.BeginInvoke(desktopTray.Open);};
+        tray.ContextMenuStrip=trayBridge;
+        tray.MouseClick+=(_,args)=>{if(args.Button==System.Windows.Forms.MouseButtons.Left)Dispatcher.Invoke(ShowWindow);};
+        if(!smoke)overlay.RefreshIdle();
         controller.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(AppController.Status)) { tray.Text = TrayText.ForStatus(controller.Status); } };
         activationWait = ThreadPool.RegisterWaitForSingleObject(activation, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
         if(!smoke)controller.Initialize();
@@ -143,13 +137,14 @@ public partial class App : Application
         // a state the user can act on.
         if(!smoke)await controller.InitializeAsync();
         Mark("ready");
+        if(!smoke&&e.Args.Contains("--show-mini"))controller.ShowMini();
         if(development && e.Args.Contains("--development-capture"))
         {
             var shots=Path.Combine(Brand.DataRoot,"Previews");Directory.CreateDirectory(shots);
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
+                foreach(var destination in new[]{"Overview","Mini","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);await Task.Delay(200);window.UpdateLayout();
                     WindowCapture.Save(window,Path.Combine(shots,theme+"-"+destination+".png"));
@@ -159,6 +154,12 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--smoke-home-data"))
+            {
+                window.Title="SonaBar · DEVELOPMENT PREVIEW — scripted dictations";controller.Settings.StoreHistory=true;
+                foreach(var (text,day) in new[]{("Bitte öffne das neue Dokument.",0),("We are testing local dictation in SonaBar.",0),("Morgen besprechen wir die nächsten Schritte.",1)})
+                    controller.History.AddDeliveredDictation(new(0,new DateTimeOffset(DateTime.Today.AddDays(-day).AddHours(12)),text,"",4,"de","Notepad.exe","controlled-test"){DeliveryId=Guid.NewGuid().ToString(),ElapsedSeconds=4.4,ProcessingSeconds=.4},DeliveryOutcome.Confirmed,true);
+            }
             if(e.Args.Contains("--smoke-insights-data"))
             {
                 window.Title="SonaBar · DEVELOPMENT PREVIEW — scripted statistics";
@@ -170,11 +171,16 @@ public partial class App : Application
                 }
                 controller.Settings.ApplicationCategories["Code.exe"]="Documents";controller.Settings.ApplicationCategories["DiscordCanary.exe"]="Personal messages";
             }
+            if(e.Args.Contains("--desktop-only"))
+            {
+                await DesktopQa.RunAsync(window,controller,overlay,desktopTray!,Brand.DataRoot,e.Args.Contains("--smoke-microphone"));
+                await controller.SmokeTestAsync(tray is not null,true,["Overview","Mini","Advanced"],[]);Quit();return;
+            }
             var content=(FrameworkElement)window.Content;content.Measure(new System.Windows.Size(430,660));content.Arrange(new Rect(0,0,430,660));content.UpdateLayout();
             // Every page is built and laid out, so a broken page is found by the smoke test
             // instead of when a user opens it for the first time.
             var rendered=new List<string>();var failed=new List<string>();
-            foreach(var page in new[]{"Overview","General","Dictation","Writing","Models","Languages","Audio","Shortcuts","Custom Words","Snippets","Applications","History","Statistics","Privacy","Advanced","Debug","About","Help","Files","Meetings"})
+            foreach(var page in new[]{"Overview","General","Mini","Dictation","Writing","Models","Languages","Audio","Shortcuts","Custom Words","Snippets","Applications","History","Statistics","Privacy","Advanced","Debug","About","Help","Files","Meetings"})
             {
                 try{window.Navigate(page);content.UpdateLayout();rendered.Add(page);}
                 catch(Exception error){failed.Add(page+":"+error.GetType().Name);}
@@ -216,7 +222,7 @@ public partial class App : Application
             foreach(var theme in new[]{"Light","Dark"})
             {
                 Theme.Apply(theme);
-                foreach(var destination in new[]{"Overview","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
+                foreach(var destination in new[]{"Overview","Mini","Statistics","Custom Words","Snippets","Writing","General","Dictation","Models","Languages","Shortcuts","Applications","Advanced","Debug","About","Help","Audio","Files","Meetings","Privacy"})
                 {
                     window.Navigate(destination);
                     await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
@@ -395,7 +401,8 @@ public partial class App : Application
                 await File.WriteAllTextAsync(Path.Combine(Brand.DataRoot,"overlay-idle-resources.json"),
                     System.Text.Json.JsonSerializer.Serialize(new{cpuPercent,workingSetBytes=sampledProcess.WorkingSet64,seconds=sampleClock.Elapsed.TotalSeconds,scope="Isolated smoke process after overlay dismissal; no model loaded"}));
             }
-            await controller.SmokeTestAsync(tray.Visible, content.ActualWidth>0, rendered, failed);
+            if(e.Args.Contains("--desktop-qa"))await DesktopQa.RunAsync(window,controller,overlay,desktopTray!,Brand.DataRoot);
+            await controller.SmokeTestAsync(tray is not null, content.ActualWidth>0, rendered, failed);
             Quit();
         }
     }
@@ -455,7 +462,7 @@ public partial class App : Application
         try
         {
             if(controller is not null)await controller.StopSafelyAsync();
-            foregroundTracker?.Stop(); tray?.Dispose(); activationWait?.Unregister(null); SystemEvents.UserPreferenceChanged -= PreferenceChanged;
+            foregroundTracker?.Stop();if(desktopTray?.Current is {} activeMenu)activeMenu.IsOpen=false; tray?.Dispose();trayBridge?.Dispose(); activationWait?.Unregister(null); SystemEvents.UserPreferenceChanged -= PreferenceChanged;
 #if SONABAR_DEVELOPMENT
             speechCheckWait?.Unregister(null);speechCheckEvent?.Dispose();
 #endif
