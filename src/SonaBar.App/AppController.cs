@@ -20,6 +20,10 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public SettingsStore SettingsStore { get; }
     public HistoryRepository History { get; }
     public NoteRepository Notes {get;}=new();
+    public CalendarConnector Calendar {get;}=new(Brand.DataRoot);
+    private readonly HttpClient connectorHttp=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(15)};
+    private GitHubConnector? githubConnector;
+    public GitHubConnector GitHub=>githubConnector??=new(Brand.DataRoot,connectorHttp);
     internal void SetNotetakerStatus(string value)=>Status=value;
     public ModelManager Models { get; }
     public AudioCaptureService Audio { get; }
@@ -741,7 +745,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         var result = new { trayCreated, settingsOpened, modelCount = Models.Catalog.Count, microphoneCount = Audio.Microphones().Count, settingsValid = true, state = Machine.State.ToString(), pagesRendered = pagesRendered ?? [], pagesFailed = pagesFailed ?? [] };
         Settings.Validate(); return File.WriteAllTextAsync(Path.Combine(Brand.DataRoot, "smoke-test.json"), System.Text.Json.JsonSerializer.Serialize(result));
     }
-    public void Dispose() { operation?.Cancel(); preparation?.Cancel(); localGrammar.Dispose(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
+    public void Dispose() { connectorHttp.Dispose();operation?.Cancel(); preparation?.Cancel(); localGrammar.Dispose(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
     public async Task StopSafelyAsync() { shuttingDown=true;preparation?.Cancel();operation?.Cancel();await startupSignal.Task;Cancel();await idleSignal.Task;await preparationTask;await Audio.StopAsync();await Task.Run(()=>Speech.UnloadAsync(CancellationToken.None));ducker.Dispose();feedback.Dispose(); }
     public Task PrepareQualityAsync() => preparationTask=PrepareQualityCoreAsync();
     private async Task PrepareQualityCoreAsync()

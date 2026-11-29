@@ -29,7 +29,6 @@ public partial class App : Application
     private bool smoke;
     private DesktopTrayMenu? desktopTray;
     private System.Windows.Forms.ContextMenuStrip? trayBridge;
-    private string? downloadedUpdate;
     private System.Windows.Threading.DispatcherTimer? foregroundTracker;
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -122,7 +121,7 @@ public partial class App : Application
         controller.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(AppController.Status)) { tray.Text = TrayText.ForStatus(controller.Status); } };
         activationWait = ThreadPool.RegisterWaitForSingleObject(activation, (_, _) => Dispatcher.BeginInvoke(ShowWindow), null, Timeout.Infinite, false);
         if(!smoke)controller.Initialize();
-        if(!smoke&&controller.Settings.AutomaticUpdates)_=CheckForUpdatesAsync();
+        if(!smoke&&controller.Settings.GithubUpdateChecks)_=window.CheckReleasesAsync(true);
         SystemEvents.UserPreferenceChanged += PreferenceChanged;
         if (!smoke && !controller.Settings.Onboarded)
         {
@@ -135,7 +134,7 @@ public partial class App : Application
         // The models and the speech engine are prepared after the window exists. Nothing is
         // downloaded here, so the first start stays fast and a missing model is reported as
         // a state the user can act on.
-        if(!smoke){window.RefreshMcpHost();await controller.InitializeAsync();}
+        if(!smoke){window.RefreshMcpHost();window.RefreshCalendarReminders();await controller.InitializeAsync();}
         Mark("ready");
         if(!smoke&&e.Args.Contains("--show-mini"))controller.ShowMini();
         if(development && e.Args.Contains("--development-capture"))
@@ -154,6 +153,7 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--milestone-e")){await ConnectorQa.RunAsync(window,controller,desktopTray,Brand.DataRoot,e.Args.Contains("--live-release-check"));Quit();return;}
             if(e.Args.Contains("--milestone-d")){await NotetakerQa.RunAsync(window,controller,Brand.DataRoot,e.Args.Contains("--notetaker-mic"),e.Args.Contains("--verify-summary"));Quit();return;}
             if(e.Args.Contains("--milestone-c")){await CodingQa.RunAsync(window,controller,Brand.DataRoot);await InsightsQa.RunAsync(window,controller,Brand.DataRoot);Quit();return;}
             if(e.Args.Contains("--milestone-b")){await InsightsQa.RunAsync(window,controller,Brand.DataRoot,!e.Args.Contains("--milestone-b-empty"));Quit();return;}
@@ -464,7 +464,7 @@ public partial class App : Application
         quitting = true;
         try
         {
-            window?.SaveNoteEdits();window?.StopMcpHost();
+            window?.SaveNoteEdits();window?.StopMcpHost();window?.StopConnectorWork();
             if(controller is not null)await controller.StopSafelyAsync();
             foregroundTracker?.Stop();if(desktopTray?.Current is {} activeMenu)activeMenu.IsOpen=false; tray?.Dispose();trayBridge?.Dispose(); activationWait?.Unregister(null); SystemEvents.UserPreferenceChanged -= PreferenceChanged;
 #if SONABAR_DEVELOPMENT
@@ -479,37 +479,10 @@ public partial class App : Application
             Environment.ExitCode=1;
         }
         finally { Shutdown(); }
-        var update=downloadedUpdate;
-        if(update is not null&&File.Exists(update))
-            Process.Start(new ProcessStartInfo(update,$"--update --wait-pid {Environment.ProcessId}"){UseShellExecute=true});
     }
+    internal void ShowMeetingReminder(string message)=>tray?.ShowBalloonTip(5000,"Upcoming meeting",message,System.Windows.Forms.ToolTipIcon.Info);
+    private Task CheckForUpdatesAsync(){ShowWorkspace("Updates");return window?.CheckReleasesAsync()??Task.CompletedTask;}
 
-    private async Task CheckForUpdatesAsync()
-    {
-        try
-        {
-            var configuration=UpdateFeedConfiguration.Load(AppContext.BaseDirectory);
-            if(!Uri.TryCreate(configuration.Feed,UriKind.Absolute,out var feed)||feed.Scheme!="https")return;
-            using var http=new HttpClient{Timeout=TimeSpan.FromSeconds(15)};
-            var service=new UpdateService(http,feed);
-            if(!Version.TryParse(Brand.Version,out var installed))return;
-            var release=await service.CheckAsync(installed,configuration.Channel,CancellationToken.None);
-            if(release is null)return;
-            var updates=Path.Combine(Brand.DataRoot,"Updates");Directory.CreateDirectory(updates);
-            var destination=Path.Combine(updates,$"SonaBar-Setup-{release.Version}.exe");
-            if(!File.Exists(destination))await service.DownloadAsync(release,destination,CancellationToken.None);
-            downloadedUpdate=destination;
-            _ = Dispatcher.BeginInvoke(() =>
-            {
-                controller?.Inform($"SonaBar {release.Version} is ready and will install when you quit.");
-                tray?.ShowBalloonTip(4500,"SonaBar update ready",$"Version {release.Version} will install automatically when you quit.",System.Windows.Forms.ToolTipIcon.Info);
-            });
-        }
-        catch(Exception error)
-        {
-            SafeLog.Write("UpdateCheck",error);
-        }
-    }
 }
 public static class Theme
 {

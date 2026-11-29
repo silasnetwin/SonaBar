@@ -367,12 +367,14 @@ public sealed partial class MainWindow : ThemedWindow
             "Help"=>"Quick start, delivery help and privacy in one place.",
             "Files"=>"Turn recordings into searchable text.",
             "Meetings"=>"Your conversations and notes, kept local.",
+            "Connectors"=>"Optional connections. Your voice stays local.",
+            "Updates"=>"Official releases, with explicit control over downloads.",
             "MCP"=>"Optional read-only access for trusted local clients.",
             _=>"Set up your private writing workspace."
         };
         UIElement destination = name switch
         {
-            "MCP"=>McpSettings(), "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "Connectors"=>ConnectorsPage(), "Updates"=>UpdateCenter(), "MCP"=>McpSettings(), "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
         pageScroll.VerticalScrollBarVisibility=(InSettingsWorkspace(name)||name=="Meetings")?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;
@@ -555,11 +557,11 @@ public sealed partial class MainWindow : ThemedWindow
     {
         var appearance=Ui.Choice(new[]{"System","Light","Dark"},c.Settings.Theme,x=> { c.Settings.Theme=x; Theme.Apply(x); });
         var startup=Ui.Check("",c.Settings.LaunchAtLogin,x=>c.Settings.LaunchAtLogin=x);
-        var updates=Ui.Check("",c.Settings.AutomaticUpdates,x=>c.Settings.AutomaticUpdates=x);
+        var updates=Ui.Check("",c.Settings.GithubUpdateChecks,x=>{c.Settings.GithubUpdateChecks=x;c.SaveDesktopPreferences();});
         return Ui.Stack(Ui.Card(Ui.Text("Appearance & startup",18),Ui.SettingRow("Appearance","Follow Windows or choose a theme.",appearance),
             Ui.SettingRow("Keep window on top","For this window session.",Ui.Check("",Topmost,x=>Topmost=x)),
             Ui.SettingRow("Start with Windows","Keep SonaBar available from the tray.",startup),
-            Ui.SettingRow("Automatic updates","Check for verified releases.",updates)));
+            Ui.SettingRow("Automatic update checks","Optional GitHub release discovery. Never downloads or installs automatically.",updates),Ui.Button("Update Center",()=>Navigate("Updates"))));
     }
     private List<LanguageChoice> LanguageChoices()
     {
@@ -748,8 +750,8 @@ public sealed partial class MainWindow : ThemedWindow
                     source)),
             Ui.Card(
                 Ui.Text("Updates",20),
-                Ui.Text("When a release feed is configured, SonaBar checks in the background, verifies the downloaded installer with SHA-256 and installs it automatically when you quit. You never need to download an update by hand.",13,true),
-                Ui.Button("Open update settings file",()=>Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"sonabar-update.json")){UseShellExecute=true}))));
+                Ui.Text("Check official GitHub releases manually or opt in to occasional startup checks. Downloads require your confirmation and are never executed automatically. Publisher trust is required before in-app installation can be offered.",13,true),
+                Ui.Button("Open Update Center",()=>Navigate("Updates"))));
     }
     private static bool Confirm(string message)=>MessageBox.Show(message,"SonaBar",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
 }

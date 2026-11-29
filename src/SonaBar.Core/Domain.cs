@@ -133,6 +133,8 @@ public sealed class AppSettings
     // always available. People can turn this off in General settings.
     public bool LaunchAtLogin { get; set; } = true;
     public bool AutomaticUpdates { get; set; } = true;
+    public bool GithubUpdateChecks {get;set;}
+    public string ReleaseChannel {get;set;}="development";
     public bool DebugLogging { get; set; }
     public double OverlayLeft { get; set; } = -1;
     public double OverlayTop { get; set; } = -1;

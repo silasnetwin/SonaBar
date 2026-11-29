@@ -59,3 +59,17 @@ Vibe Coding is now implemented in a bounded, opt-in scope: app selection, local 
 | Approved note sharing | Master + per-tool + per-revision note approval; edits revoke; bounded structured untrusted responses; credential-pattern refusal | Heuristic secret detection cannot replace manual review; revocation cannot recall delivered data | New notes private; external client may send approved content to its AI provider; explicit warning |
 
 561/561 regression tests preserve previous539. Detailed evidence, screenshots and limits: NOTETAKER_MCP_MILESTONE.md. This update supersedes older D-pending entries; E/connectors/updates/homeserver remain deferred.
+
+## Milestone E update — 29 November 2026
+
+| Feature | Actual status | Resource/privacy implications and verification |
+| --- | --- | --- |
+| Local calendar / upcoming meetings | Implemented: approved local ICS, bounded timezone-aware recurrence, manual sync, cached Home/Mini/tray/Notetaker display, permissions, opt-in local reminders, disconnect/delete | No accounts, URLs/watchers, meeting links/attendees/raw ICS retained or automatic recording. 29 new focused cases plus real native captures. Reminders use optional30s local timer; physical reminder walkthrough pending |
+| GitHub developer connector | Implemented for one approved public repository's metadata; live official SonaBar GET passed | No OAuth/tokens/private code; no claimed remote vocabulary boosting. Local approved workspace and VS Code adapter remain the vocabulary integration |
+| Google / Outlook / CalDAV | Evaluated; unconfigured, no fake Connect action | Official OAuth/scopes/server setup and Windows-protected tokens/revocation required before implementation; no account data accessed |
+| Gmail / Notion / Slack | Deferred | No justified message-content access or paid/enterprise features added |
+| Secure Update Center | Implemented discovery/channels/build/notes/progress/cancellation/size+SHA256+Windows security marking; unsafe install-on-quit removed | New default-off startup checks; no auto download/execute. Actual stablev0.1.3/no development listing verified. Controlled corrupted/truncated packages rejected; actual large release downloads not repeated |
+| In-app trusted installation | Unavailable until signing/trust anchor configured | Never treats untrusted checksum as authenticity; no executable launch path offered |
+| Existing MCP | Preserved13 tools; actual SDK/Codex discovery and calls20/20; D UI13/13 | Master/tool/note gates and revocation regressions preserved; no calendar/repository/credential exposure added. User client config unchanged |
+
+590/590 regression; E native/live24/24. Source/report/screenshot/resource/manual-gate details: CONNECTORS_UPDATE_MILESTONE.md. E is an implemented bounded checkpoint, not a claim that every optional provider/authentication flow works. No homeserver deployment, release publication, external writes, new models or speech-engine changes.

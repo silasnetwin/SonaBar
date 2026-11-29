@@ -1,0 +1,59 @@
+# Milestone E — optional connectors and secure Update Center
+
+29 November 2026. Continued `e3c3937`, branch `sonabar-v2`. Implemented bounded local-calendar/public-repository/update-discovery scope. External OAuth providers and signed installation remain explicitly unconfigured; no homeserver deployment or release publication.
+
+## Implemented
+
+**Local calendar:** one explicitly approved local ICS file, manual import/test/synchronization, status, cached offline upcoming meetings, independent presentation/reminder permissions, disconnect and local-cache deletion. No credentials, URL subscription, remote calendar fetch, file watcher or automatic recording. Attendees, descriptions, locations, meeting URLs, attachments and raw ICS are not retained; the cache contains titles/times/occurrence IDs and the approved source path. The user's original ICS file is never deleted. Invalid/failed synchronization preserves the previous snapshot.
+
+Ical.Net **5.2.4** and NodaTime **3.2.2** handle UTC, local floating dates, all-day events, IANA timezones, DST, recurrence, EXDATE and modified instances. Bounds: 2 MB, 500 event definitions, 1,000 cached occurrences, approximately the next 90 days, daily-or-less-frequent recurrence, bounded unmatched evaluation/nesting/line lengths. Frequent sub-day/complex calendars are rejected rather than silently flattened. Reimport/synchronize manually to extend the horizon. Floating/all-day dates use the Windows local timezone; timezone changes require synchronization. Long events beginning over seven days before import may not appear.
+
+Upcoming meetings appear in Home, Mini, Notetaker and the themed tray. Notetaker shows the nearest meeting to preserve note-list space; Mini shows two and the other surfaces up to three. Opening Notetaker never starts capture. Participant permission remains mandatory. Optional five-minute reminders use a local 30-second UI timer only while enabled, defer during other operations and deduplicate per session. No remote polling; all-day events do not generate reminders. Restarting can repeat a reminder in the same due window.
+
+**Developer connections:** reuse the existing approved local Git workspace and command-driven VS Code adapter. Added an optional, manually configured public GitHub metadata connector for exactly one owner/repository. Explicit permission, test/manual sync, cached status and disconnect/delete. Reads only name, primary language, default branch and star count using the official unauthenticated public repository endpoint. No tokens, private repositories, source/tree download, automatic scanning or remote vocabulary injection. Local approved vocabulary remains the recognition-context source; this metadata connector does not claim acoustic boosting.
+
+**Settings:** native Connectors and Update Center destinations, both themes, icons, status/permissions/actions and independently scrolling settings content. External integrations have accurate explanatory states, not fake Connect buttons. Refined Mini overflow and Notetaker calendar proportions after inspecting actual window screenshots.
+
+**Updates:** manual official-repository GitHub Releases discovery, separate stable/prerelease channels, version/build ID, last checked result and release notes. Optional startup check is a new explicit opt-in, limited to once per 24 hours after a successful check, with no repeating worker. Legacy `AutomaticUpdates` is preserved in serialized settings but no longer authorizes the old feed/downloading/installation path. No default network access or mandatory update service.
+
+Package downloads require an explicit confirmation. Only bounded, expected SonaBar EXE/ZIP assets from the official release path are offered; HTTPS/redirect hosts, safe filename, expected size and SHA-256 are checked, progress/cancellation supported, partial files removed on failure and existing completed files preserved. Windows Mark of the Web is retained on verified downloads. API metadata is bounded to 2 MB/30 releases. Missing digest or unsupported assets are reported and not downloaded.
+
+**Security fix:** removed the old download-and-execute-on-quit path. A GitHub digest is integrity against the release metadata, **not independent publisher authenticity**. No trusted signing identity/key is configured, so in-app installation is unavailable. No downloaded package is executed, even on quit; unsigned historical releases are not silently trusted. Future installation requires a shipped trust anchor, signature/authenticity validation and a separate explicit installation confirmation. No checksum file is used as a substitute for authenticity.
+
+## Evaluated providers, intentionally unavailable
+
+| Adapter | Official route / minimal access | Current state and setup required |
+| --- | --- | --- |
+| Google Calendar | Registered desktop OAuth, Calendar events read-only scope | Unconfigured; requires project/client registration, consent review, PKCE/native OAuth implementation and secure token storage/revocation before enabling |
+| Outlook Calendar | Registered native Entra application; delegated Calendars.ReadBasic where sufficient | Unconfigured; requires client registration, supported MSAL desktop flow and secure token storage/revocation; no client secret belongs in the desktop app |
+| CalDAV | RFC 4791 discovery and calendar-query over HTTPS | Evaluated only; no server contacted. Needs explicitly chosen server/auth/TLS policy and bounded sync before implementation |
+| Gmail, Notion, Slack | Official OAuth and limited resource scopes | Deferred: no demonstrated need for message-content access in this milestone; no credentials or scopes requested |
+| Private GitHub repositories | Supported official OAuth/device flow and limited repository access | Not configured; current connector deliberately supports public metadata without credentials |
+
+No OAuth token is currently stored, so no credential vault or pretend revocation flow was added. Future token-bearing adapters must use Windows Credential Manager or user-bound DPAPI, minimum permissions and real provider revocation. Local disconnect currently revokes local file/repository access and deletes the cached data. Existing VS Code pairing remains protected by its current-user ACL and prior permission design.
+
+## Verification
+
+- **590/590 regression tests**, zero skipped: original 561 preserved plus 29 focused cases. Known calendar UTC/DST/recurrence/EXDATE/moved-instance/simultaneous/all-day/floating/cancellation results; offline persistence; permission gating/deletion; bad authentication; disconnect-during-request; hostile IDs/URLs/filenames; invalid/no releases; channel separation; digest/size/truncation/integrity failure; original completed package preserved; download security marking. No test weakened.
+- **24/24 native E checks**: actual native controls with isolated public fixtures, both themes, calendar presentation, tray menus, permission disabling, restart persistence, deletion, no microphone capture and unchanged dictation metrics. Real full-window screenshots include native chrome; tray/panel captures use their actual HWNDs. Smaller 900×650 layout captured. No private user content in evidence.
+- Live GETs to the official repository succeeded: public metadata connector, stable **v0.1.3**, two supported Windows packages with GitHub SHA-256 digests, and no development release in the queried listing. Current version is also 0.1.3; it is not falsely called a newer build. No large release asset downloaded. Package downloading/integrity was verified with controlled byte fixtures, not the 361/494 MB public assets.
+- **20/20 real MCP SDK/Codex checks** and **13/13 existing D native checks** repeated against this source: all 13 tool schemas/calls, approved-note reads, unapproved-note denial, no recording tool, helper exit and installed Codex connection/discovery using isolated client configuration. Existing tests exercise master/tool permissions and revocation. No user Codex config changed, signed-in chat created or LLM-selected tool invocation claimed.
+- Models, native speech binaries, speech settings, insertion and ordinary dictation processing were not changed. No fresh live microphone, physical browser insertion, fan/noise or end-to-end ASR benchmark was initiated. Existing coverage remains; these are not new hardware-verification claims.
+
+Evidence: `artifacts/v2/milestone-e-regression.log`, `milestone-e-focused.log`, `milestone-e-final/`, `milestone-e-mcp/`, and curated `artifacts/v2/screenshots/milestone-e/`. The first tray-submenu automation lost focus; its capture was repaired and the final run completed. A publish attempted while its test process still held shared DLLs failed; publishing was rerun sequentially after that process exited. Neither failure was suppressed or counted as a pass.
+
+## Resource observations and limits
+
+The existing e3c3937 development process was observed for 15 seconds: **0.0043% total-capacity CPU**, resident approximately **200.0 MiB**. The isolated E UI run, after many screenshot/menu renders and live HTTP calls but with no model loaded, measured **1.024% CPU**, resident **198.0 → 214.1 MiB**, and an **82.37 ms** first ICS import. The latter misses the <1% idle target and includes UI/HTTP settling; it is not comparable to a settled daily-driver baseline and does not prove a sustained connector leak. No connector worker/poll loop or mandatory inference was added. A settled deployed-build sample is recorded separately in `milestone-e-daily-after.json`.
+
+The on-demand MCP helper measured **49,123,328 bytes (46.8 MiB)** resident; median/P95 of 13 serial tool calls **7.25/30.17 ms**, excluding desktop/model memory. No new ASR/VRAM/long-session benchmark or claimed recognition-speed improvement follows from these samples. Quiet Mode and Parakeet worker settings are untouched.
+
+## Build and remaining gates
+
+Managed self-contained desktop/helper publication uses the existing development executable target `dist/SonaBar-2-Timing/SonaBar.App.exe`, with `SonaBar.Mcp.exe` beside it. Existing shortcuts and stable installation remain separate. New third-party licenses are included; native inference binaries are preserved. No installer/ZIP or model rebuild is necessary for this milestone.
+
+External calendar OAuth, private GitHub, CalDAV sync, Gmail/Notion/Slack and authenticated installer execution remain unconfigured/deferred rather than advertised as functional. A real user ICS export, physical reminders/picker walkthrough, long-session sampling, mixed-monitor/DPI and physical insertion remain manual gates. Cache disconnect is logical deletion, not a guarantee of forensic removal from filesystem backups/SSD storage. Stop after E; no homeserver, network listener, remote publishing or repository changes were performed.
+
+Applied BAWA/native settings guidance, Microsoft Windows theming/accessibility and Astryx component hierarchy within the existing WPF framework. REA's instruction to skip ordinary source analysis was respected; prior reference findings reused.
+
+Official references: [Ical.Net recurrence](https://github.com/ical-org/ical.net/wiki/Working-with-recurring-elements), [GitHub Releases](https://docs.github.com/en/rest/releases/releases), [public repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository), [Google Calendar scopes](https://developers.google.com/workspace/calendar/api/auth), [Microsoft Graph permissions](https://learn.microsoft.com/en-us/graph/permissions-reference), [CalDAV RFC 4791](https://www.rfc-editor.org/rfc/rfc4791), [Microsoft WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/Wintrust/nf-wintrust-winverifytrust). These guide implemented read-only API use and the explicitly deferred authentication/trust work; they do not imply unimplemented providers were tested.

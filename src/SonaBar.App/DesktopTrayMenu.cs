@@ -21,7 +21,9 @@ internal sealed class DesktopTrayMenu
             var item=new MenuItem{Header=label,IsEnabled=enabled,InputGestureText=shortcut??""};
             AutomationProperties.SetName(item,label);item.Click+=(_,_)=>action();menu.Items.Add(item);return item;
         }
-        var calendar=Item("Upcoming meetings",()=>c.OpenWorkspace("Mini"));calendar.ToolTip="No calendar connected. View connection information.";
+        var calendar=Item("Upcoming meetings",()=>c.OpenWorkspace("Mini"));calendar.ToolTip="Imported local calendar. Recording always requires explicit action and permission.";
+        foreach(var meeting in c.Calendar.Upcoming(DateTimeOffset.UtcNow))calendar.Items.Add(Command(meeting.Title+" · "+meeting.When,()=>c.OpenWorkspace("Meetings")));
+        calendar.Items.Add(Command("Calendar connections",()=>c.OpenWorkspace("Connectors")));
         Item("Open Notetaker",()=>c.OpenWorkspace("Meetings"));
         menu.Items.Add(new Separator());Item("Open SonaBar",show);
         Item(c.Machine.State==OperationState.Recording?"Finish dictation":"Start dictation",c.ToggleDictation,!c.Paused&&(!c.Busy||c.Machine.State==OperationState.Recording),c.Settings.PlainHotkey.ToString());

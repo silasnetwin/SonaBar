@@ -68,7 +68,7 @@ public sealed partial class MainWindow
 
     private static readonly (string Label,string Key)[] SettingsDestinations=
     [
-        ("General","General"),("SonaBar Mini","Mini"),("Vibe Coding","Vibe Coding"),("MCP","MCP"),("Dictation","Dictation"),("Audio & feedback","Audio"),("Shortcuts","Shortcuts"),
+        ("General","General"),("SonaBar Mini","Mini"),("Vibe Coding","Vibe Coding"),("MCP","MCP"),("Connectors","Connectors"),("Update Center","Updates"),("Dictation","Dictation"),("Audio & feedback","Audio"),("Shortcuts","Shortcuts"),
         ("Speech & writing models","Models"),("Languages","Languages"),("Applications","Applications"),
         ("Privacy & history","Privacy"),("Performance","Advanced"),("Diagnostics","Debug"),
         ("File transcription","Files"),("Saved history","History"),("About","About"),("Help","Help")
@@ -98,7 +98,7 @@ public sealed partial class MainWindow
             Ui.SettingRow("Show Mini while idle","Off by default. Uses static dots and no microphone capture or continuous animation.",Ui.Check("",c.Settings.ShowMiniWhenIdle,value=>{c.Settings.ShowMiniWhenIdle=value;c.SaveDesktopPreferences();})),
             Ui.SettingRow("Automatically hide Mini","Hide after eight seconds away from its controls. Show it again from the tray.",Ui.Check("",c.Settings.AutoHideMini,value=>{c.Settings.AutoHideMini=value;c.SaveDesktopPreferences();})),
             Ui.Row(Ui.Button("Show Mini",c.ShowMini),Ui.Button("Reset position",()=>{c.Settings.OverlayPixelLeft=null;c.Settings.OverlayPixelTop=null;c.SaveDesktopPreferences();c.ShowMini();}))),
-        Ui.Card(Ui.Text("Upcoming meetings",18),Ui.Text("No calendar connected",14),Ui.Text("Calendar connections are not available in this build. SonaBar does not read your calendars or start meeting recordings automatically.",13,true),Ui.Button("Open Notetaker",()=>Navigate("Meetings"))),
+        Ui.Card(CalendarView.Upcoming(c,()=>Navigate("Meetings"),()=>Navigate("Connectors"))),
         Ui.Card(Ui.Text("Your dictation setup",18),Ui.Text(c.Settings.PlainHotkey+" · "+c.SpeechModelName,14),Ui.Text(c.PresenceLabel,13,true),Ui.Row(Ui.Button("Microphone",()=>Navigate("Audio")),Ui.Button("Shortcuts",()=>Navigate("Shortcuts")))));
 
     private UIElement DesktopHome()
@@ -158,6 +158,7 @@ public sealed partial class MainWindow
             InsightCard(Ui.Stack(Ui.Text((seconds>0?words/(seconds/60):0).ToString("N0"),24),Ui.Text("Words per minute",13,true),Ui.Text(streak+" day streak",12,true))),
             InsightCard(Ui.Stack(Ui.Text(InsightsMetrics.HasEnoughSavingsData(savings)?TimeSpan.FromSeconds(Math.Abs(savings.SavedSeconds)).TotalMinutes.ToString("N1")+" min":"Collecting data",20),Ui.Text(savings.SavedSeconds<0&&InsightsMetrics.HasEnoughSavingsData(savings)?"Estimated additional time":"Estimated time saved",13,true),Ui.Button("View Insights",()=>Navigate("Statistics")))),
             InsightCard(Ui.Stack(Ui.Text("Your voice",16),Ui.Text(count>0?Math.Round((double)words/count)+" words per dictation":"Your profile grows with use.",13,true),Ui.Text(c.SpeechModelName,12,true),presence,Ui.Button("SonaBar Mini",()=>Navigate("Mini")))));
+        side.Children.Add(InsightCard(CalendarView.Upcoming(c,()=>Navigate("Meetings"),()=>Navigate("Connectors"))));
         foreach(FrameworkElement card in side.Children)card.Margin=new Thickness(0,0,0,12);Grid.SetColumn(side,1);columns.Children.Add(side);
         columns.SizeChanged+=(_,_)=>{var narrow=columns.ActualWidth<680;columns.ColumnDefinitions[1].Width=narrow?new GridLength(0):new GridLength(236);Grid.SetColumn(side,narrow?0:1);Grid.SetRow(side,narrow?1:0);main.Margin=new Thickness(0,0,narrow?0:24,narrow?16:0);};
         return columns;
