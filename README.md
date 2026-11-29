@@ -1,331 +1,121 @@
-<div align="center">
-  <a href="https://sonabar.silasnet.win"><img src="docs/media/logo.png" width="96" height="96" alt="SonaBar"></a>
+# SonaBar 2.0
 
-  <h1>SonaBar</h1>
+**Private, local-first voice dictation for Windows.** SonaBar turns speech into text in the application you are using, with a compact recording pill, a native desktop workspace and optional tools for notes and development.
 
-  <p><strong>Sprache zu Text. Privat. Offline.</strong></p>
+![SonaBar Home in the light theme](docs/assets/readme/home-light.png)
 
-  <p>Diktiere direkt in deine Windows-Apps – lokal auf deinem PC, ohne Cloud.</p>
+SonaBar is an actively developed Windows application. Core speech recognition runs locally after you install a model. Some optional features can contact external services when you explicitly configure or use them; see [Privacy and connections](#privacy-and-connections).
 
-  <p>
-    <a href="https://github.com/silasnetwin/SonaBar/releases/latest"><img alt="Version 0.1.3 Early Access" src="https://img.shields.io/badge/version-0.1.3%20Early%20Access-5C93F0?style=flat-square"></a>
-    <img alt="Windows 11 x64" src="https://img.shields.io/badge/platform-Windows%2011%20x64-0E1116?style=flat-square&logo=windows11&logoColor=white">
-    <img alt="Lokal und offline" src="https://img.shields.io/badge/cloud-keine-171B21?style=flat-square">
-    <img alt="Keine Telemetrie" src="https://img.shields.io/badge/telemetrie-keine-171B21?style=flat-square">
-    <img alt="Kostenlos" src="https://img.shields.io/badge/preis-kostenlos-2EA043?style=flat-square">
-    <img alt="Proprietär" src="https://img.shields.io/badge/lizenz-propriet%C3%A4r-6B7280?style=flat-square">
-    <a href="https://github.com/silasnetwin/SonaBar"><img alt="Quellcode auf GitHub" src="https://img.shields.io/badge/GitHub-Quellcode-181717?style=flat-square&logo=github&logoColor=white"></a>
-  </p>
+## Features
 
-  <p>
-    <a href="https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Setup-x64.exe"><img alt="SonaBar für Windows herunterladen" src="https://img.shields.io/badge/Download-Installer%20(.exe)-5C93F0?style=for-the-badge&logo=windows&logoColor=white"></a>
-    <a href="https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Portable-x64.zip"><img alt="SonaBar Portable herunterladen" src="https://img.shields.io/badge/Portable-ZIP%20(.zip)-171B21?style=for-the-badge&logo=windows&logoColor=white"></a>
-  </p>
-
-  <sub>Windows 11 x64 · Early Access 0.1.3 · kostenlos · kein Konto erforderlich</sub>
-</div>
-
-<p align="center">
-  <a href="#funktionen">Funktionen</a> ·
-  <a href="#so-funktioniert-es">So funktioniert’s</a> ·
-  <a href="#datenschutz">Datenschutz</a> ·
-  <a href="#download">Download</a> ·
-  <a href="#faq">FAQ</a> ·
-  <a href="#entwickler">Entwickler</a>
-</p>
-
-<a href="docs/media/overview.png"><img src="docs/media/overview.png" alt="SonaBar auf Windows 11" width="920"></a>
-
-<p align="center"><sub>SonaBar verwandelt Sprache in Text – dort, wo du gerade schreibst.</sub></p>
-
----
-
-SonaBar ist eine lokale Diktier-App für Windows. Du drückst einen Shortcut, sprichst einen Satz und der Text erscheint im aktiven Feld – im Browser, in Office, im Editor, im Chat oder im Terminal. Spracherkennung und optionales Schreibmodell laufen auf deinem Computer. Kein Konto, keine Cloud, keine Telemetrie.
-
-<p align="center">
-  <a href="#diktat"><strong>Diktat</strong></a> ·
-  <a href="#text-verfeinern"><strong>Text verfeinern</strong></a> ·
-  <a href="#mehr-als-diktat"><strong>Mehr als Diktat</strong></a>
-</p>
-
-## Funktionen
-
-### Diktat
-
-**Sprechen. Loslassen. Fertig.**
-
-- Globaler Shortcut für jede Windows-App, optional als Push-to-Talk.
-- Nicht aktivierendes Aufnahme-Overlay mit Dauer, Wellenform und Stop-Schaltfläche.
-- Geprüfte Einfügewege: UI Automation, nativer Text, Unicode und Clipboard-Fallback.
-- Passwortfelder werden erkannt und abgelehnt – dort wird nie Text eingefügt.
-- Clipboard-Fallback stellt den vorherigen Inhalt wieder her.
-- Pro-App-Profile für Ton, Einfüge-Strategie, abschließendes Enter und Clipboard-Verhalten.
-- Die Fußzeile zeigt die gemessene Zeit vom Ende der Sprache bis zum bestätigten Einfügen.
-- Optionale dezente Feedback-Töne für Start, Ende und Fehler: **Off**, **Minimal** oder **Standard**. Die Töne werden von SonaBar erzeugt und ändern keine Windows-Soundeinstellungen.
-
-### Text verfeinern
-
-**Deine Worte. Aufgeräumt.**
-
-- Optionales lokales Schreibmodell für Zeichensetzung, vorsichtige Korrekturen und Umformulierungen.
-- Gesprochene Befehle am Ende eines Diktats: Aufzählung, professionelle E-Mail, freundlicherer Ton, nur Rechtschreibung, Füllwörter entfernen, Zusammenfassung, Klein- oder Großschreibung.
-- Übersetzen in Englisch, Deutsch, Französisch, Spanisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Chinesisch und weitere Sprachen.
-- Zahlen, Namen und Uhrzeiten werden beim Übersetzen geschützt. Verliert das Modell geschützte Angaben oder gibt es den Ausgangstext nahezu unverändert zurück, versucht SonaBar es einmal mit einem strengeren Erhaltungsauftrag; danach wird erneut geprüft. Ein weiterhin unverändertes oder verdächtiges Ergebnis wird verworfen, der Originaltext bleibt erhalten.
-- Markierter Text lässt sich direkt umschreiben oder übersetzen. SonaBar stellt die Passage unmittelbar vor dem Einfügen wieder her und prüft sie erneut; bei einer verlorenen oder mehrdeutigen Auswahl wird nichts angehängt oder doppelt eingefügt.
-- Persönliches Wörterbuch mit expliziten *gehört → gemeint*-Ersetzungen.
-- Snippets mit Variablen und exakten Auslösern. Optional ersetzen sie den Auslöser auch beim Tippen – nach Leertaste, Enter, Tab oder Satzzeichen; standardmäßig deaktiviert.
-
-### Mehr als Diktat
-
-**Nicht nur ein Satz.**
-
-- Audiodateien und Videos in Stapeln transkribieren und als TXT, SRT oder VTT exportieren.
-- Meetings über Mikrofon, Systemaudio oder beides aufnehmen, mit laufendem Transkript.
-- Optionale lokale Sprechertrennung, Umbenennung und Export als PDF oder Markdown.
-- History mit Suche, Aufbewahrungsregeln und optionalem Speichern.
-- Statistik über Diktate, Wörter, Aufnahmezeit und durchschnittliches Tempo.
-
-### Für Windows gebaut
-
-**Nativ statt Web-View.**
-
-- .NET 10 WPF mit kompakter eigener Titelleiste, Vektor-Steuerelementen für Anheften, Einstellungen, Minimieren und Schließen; das Fenster ist bewusst nicht maximierbar.
-- Feste kompakte Fenstergröße, native Fensterpositionierung und Per-Monitor-DPI.
-- Helle Oberfläche als Standard, Dark und „Windows folgen“ per Klick.
-- Ein einziges kompaktes Hauptfenster mit Status, letzter Transkription und einem Start-/Stopp-Knopf. Alle 20 Seiten erreichst du über **Go to**; das Zahnrad in der Kopfzeile öffnet die kompakten Einstellungen, das Tray-Menü **Tools** bietet Schnellzugriffe.
-- Tray-Icon, optionaler Start mit Windows und eine kompakte Aufnahme-Pille.
-- Hilfe direkt in der App unter **About → Help** – ohne externe Dokumentation.
-- Portable ZIP oder per-user Installation – beides ohne Administratorrechte.
-
-### Deine Sprache
-
-**Mehrsprachig, je nach Modell.**
-
-| Engine | Sprachen | Hinweis |
-| --- | --- | --- |
-| **whisper.cpp** | breite Sprachabdeckung | lokal, CPU oder GPU je nach Build |
-| **Parakeet TDT 0.6B v3** | 25 europäische Sprachen | NeMo-Speech.cpp, CPU-verifiziert |
-| **Qwen3-ASR 1.7B** | 30 Sprachen + automatische Erkennung | lokaler Python-Sidecar über benannte Pipe |
-
-Die Sprachliste im Einstellungsfenster folgt dem gewählten Modell. Eine ältere, nicht unterstützte Sprache fällt automatisch auf die Spracherkennung zurück, statt ein Diktat scheitern zu lassen.
-
-## So funktioniert es
-
-**Ein Shortcut. Drei Schritte.**
-
-| 1. Starten | 2. Sprechen | 3. Text erscheint |
-| --- | --- | --- |
-| Drücke <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> in der App, in die du schreiben willst. | Sprich in deinem normalen Tempo. Die Aufnahme-Pille zeigt Dauer und Pegel. | Drücke den Shortcut erneut. SonaBar setzt den Text an die Cursorposition. |
-
-<p align="center">
-  <img src="docs/media/overlay.png" alt="SonaBar Aufnahme-Overlay" width="430">
-</p>
-
-SonaBar merkt sich das zuletzt aktive externe Fenster. Wenn du die Diktat-Schaltfläche im SonaBar-Fenster benutzt, kehrt SonaBar vor der Aufnahme dorthin zurück – statt in sein eigenes Fenster zu schreiben.
-
-## Datenschutz
-
-<div align="center">
-  <h3>Deine Stimme bleibt bei dir.</h3>
-  <p>Audio verlässt deinen Computer nicht. Transkription und optionales Schreibmodell laufen lokal.</p>
-</div>
-
-- **Keine Cloud-Transkription.** Kein Konto, keine Telemetrie, keine Werbe-IDs.
-- **Kein Listening-Socket.** SonaBar öffnet keinen lokalen oder entfernten Port.
-- **Qwen bleibt isoliert.** Der Qwen-Sidecar läuft über eine zufällige, authentifizierte Windows Named Pipe und wird beim Beenden geschlossen.
-- **Modelle sind geprüft.** Jeder Download ist an einen SHA-256-Digest gebunden und wird vor dem Laden verifiziert.
-- **History ist optional.** Aufbewahrung und Löschen liegen bei dir.
-- **Passwortfelder bleiben leer.** SonaBar erkennt sie und verweigert das Einfügen.
+- **Desktop dictation:** local Parakeet TDT 0.6B v3 is the current provisional default; Whisper.cpp is available as another engine. Select an editable field, start with the configured shortcut and insert the finished transcript. Password fields and unsafe or uninspectable targets are refused.
+- **Native workspace:** Home, history, Insights, dictionary, snippets, writing tools, Scratchpad, Notetaker and settings, with warm light and graphite dark themes.
+- **Personal vocabulary:** private dictionary, optional curated vocabulary pack, and explicit workspace vocabulary for technical terms. Vocabulary support is post-recognition correction; Parakeet's current decoder does not provide acoustic vocabulary boosting.
+- **Notetaker:** explicitly started local recordings, live batch transcription, editable and searchable notes, folders, tags, import/export and optional summaries using an already installed local Ollama model.
+- **Vibe Coding:** optional, approved local Git workspace vocabulary for coding terms. An optional VS Code extension hands off signed snapshots of approved symbols; it is not a continuous connection.
+- **Optional local MCP:** stdio helper for diagnostics and individually permitted, explicitly approved Notetaker content. Disabled by default.
+- **Calendar and update tools:** manually imported local ICS calendars, local upcoming-event reminders, public GitHub repository metadata and official release discovery are optional.
+- **Insights:** local usage totals, activity, speaking metrics and estimated time saved. Estimates are labeled and incomplete historical timing is not reconstructed.
 
 ## Screenshots
 
-| Kompaktes Hauptfenster | Kompakte Einstellungen |
-| --- | --- |
-| <img src="docs/media/compact.png" width="430" alt="Kompaktes SonaBar-Hauptfenster"> | <img src="docs/media/settings-compact.png" width="480" alt="Kompakte SonaBar-Einstellungen"> |
+These are screenshots of the running native application captured during verification. They show test/example content, not personal dictation history.
 
-| Diktat-Einstellungen | Modelle |
-| --- | --- |
-| <img src="docs/media/dictation.png" width="460" alt="Diktat-Einstellungen"> | <img src="docs/media/models.png" width="460" alt="Modellverwaltung"> |
+### Home
 
-| Einstellungen | Heller Modus |
-| --- | --- |
-| <img src="docs/media/settings.png" width="460" alt="Einstellungen"> | <img src="docs/media/light-mode.png" width="460" alt="Heller Modus"> |
+| Light | Dark |
+|---|---|
+| ![Home workspace, light theme](docs/assets/readme/home-light.png) | ![Home workspace, dark theme](docs/assets/readme/home-dark.png) |
 
-## Download
+### Insights
 
-<p align="center">
-  <a href="https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Setup-x64.exe"><img alt="Installer herunterladen" src="https://img.shields.io/badge/Installer-SonaBar--Setup--x64.exe-5C93F0?style=for-the-badge&logo=windows&logoColor=white"></a>
-  <a href="https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Portable-x64.zip"><img alt="Portable ZIP herunterladen" src="https://img.shields.io/badge/Portable-SonaBar--Portable--x64.zip-171B21?style=for-the-badge&logo=windows&logoColor=white"></a>
-</p>
+| Light | Dark |
+|---|---|
+| ![Insights dashboard, light theme](docs/assets/readme/insights-light.png) | ![Insights dashboard, dark theme](docs/assets/readme/insights-dark.png) |
 
-| Paket | Inhalt | Größe |
-| --- | --- | --- |
-| **Installer** | [`SonaBar-Setup-x64.exe`](https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Setup-x64.exe) | ca. 493 MB |
-| **Portable** | [`SonaBar-Portable-x64.zip`](https://github.com/silasnetwin/SonaBar/releases/latest/download/SonaBar-Portable-x64.zip) | ca. 360 MB |
-| **Prüfsummen** | [`SHA256SUMS.txt`](https://github.com/silasnetwin/SonaBar/releases/latest/download/SHA256SUMS.txt) | wenige KB |
+### Notetaker
 
-Beide Pakete sind self-contained: .NET, die nativen Inferenz-Bibliotheken und die Qwen-Python-Laufzeit sind enthalten. Sprachmodelle werden erst in der App heruntergeladen, nicht mit dem Installer ausgeliefert.
+| Light | Dark |
+|---|---|
+| ![Notetaker workspace, light theme](docs/assets/readme/notetaker-light.png) | ![Notetaker workspace, dark theme](docs/assets/readme/notetaker-dark.png) |
 
-> **Early Access 0.1.3.** Die Pakete sind unsigniert. Signierung und automatische Update-Verifizierung sind vorbereitet, aber noch nicht veröffentlicht. Der aktuelle `main`-Branch kann neuere Korrekturen enthalten als ein bereits veröffentlichtes Paket; der [CHANGELOG](CHANGELOG.md) nennt den Stand.
+### Vibe Coding
 
-> **Quellcode.** Das Repository ist öffentlich: [github.com/silasnetwin/SonaBar](https://github.com/silasnetwin/SonaBar).
+| Light | Dark |
+|---|---|
+| ![Vibe Coding workspace, light theme](docs/assets/readme/vibe-coding-light.png) | ![Vibe Coding workspace, dark theme](docs/assets/readme/vibe-coding-dark.png) |
 
-### Systemvoraussetzungen
+### Connectors settings
 
-| | |
-| --- | --- |
-| Betriebssystem | Windows 11 x64. Windows 10 22H2 ist Best Effort und nicht Teil der Testmatrix. |
-| Arbeitsspeicher | 4 GB für Base, 8 GB für Balanced oder Qwen3-ASR-1.7B, 16 GB für das größte Whisper-Modell |
-| Speicherplatz | ca. 1,1 GB für die App inklusive Qwen-Laufzeit, plus 140 MB bis 4,1 GB pro Sprachmodell |
-| Mikrofon | jedes WASAPI-Eingabegerät |
-| Internet | nur für den ersten Modell-Download und optionale Updates |
+| Light | Dark |
+|---|---|
+| ![Connectors settings, light theme](docs/assets/readme/settings-connectors-light.png) | ![Connectors settings, dark theme](docs/assets/readme/settings-connectors-dark.png) |
 
-### Installation und erster Start
+## Speech pipeline
 
-1. **Installer starten** oder das Portable ZIP entpacken und `SonaBar.App.exe` öffnen. Administratorrechte sind nicht nötig.
-2. **Mikrofon wählen.** SonaBar listet die Eingänge und bietet eine kurze Testaufnahme an.
-3. **Profil wählen.** Fast, Balanced oder Maximum. Balanced ist die Alltagsempfehlung; die Hardware-Seite erklärt, was dein Rechner leistet.
-4. **Modell herunterladen.** Die Modellseite zeigt Größe, Lizenz und Beschleunigung. Downloads sind fortsetzbar und werden per SHA-256 geprüft.
-5. **Shortcut drücken.** <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> in einem Textfeld, sprechen, nochmal drücken.
+SonaBar captures audio only after the user starts dictation or a Notetaker session. Speech recognition runs through local native runtimes: NeMo-Speech.cpp for Parakeet TDT 0.6B v3 and whisper.cpp for Whisper. Runtime components are packaged with the application; model weights are installed separately and remain on the device. Parakeet remains provisional: broad natural-speech accuracy and sustained resource behavior have not been established for every accent, language mix or environment.
 
-Nach dem ersten Start bietet SonaBar ein kurzes Onboarding an. Danach lebt die App im Tray.
+After recognition, deterministic formatting, approved dictionary rules and optional coding vocabulary may adjust text. Ordinary dictation does not require a writing model. Optional grammar review and Notetaker summaries use an already installed local Ollama model when explicitly requested; model quality and latency need user review. If local correction fails, the original transcript is retained.
 
-## Was ist neu in 0.1.3
+## Privacy and connections
 
-- **Fenster zuerst.** Die Oberfläche erscheint nach etwa 0,6 Sekunden; Engine- und Modellarbeit startet danach.
-- **Kompakte eigene Titelleiste.** Kreisförmiges Logo, Datenschutz-Pille, Vektor-Steuerelemente und eine gemeinsame Farbwelt für Light, Dark und hohen Kontrast.
-- **Ein einziges kompaktes Hauptfenster.** Alle bisherigen Seiten erreichst du über **Go to**; Einstellungen über das Zahnrad, Schnellzugriffe über das Tray-Menü **Tools**.
-- **Markierten Text sicher ersetzen.** SonaBar trägt die erwartete Auswahl durch Fokuswechsel und stellt sie unmittelbar vor dem Einfügen wieder her. Bei einer verlorenen oder mehrdeutigen Auswahl wird nichts angehängt oder doppelt eingefügt.
-- **Übersetzen mit Erhaltungsprüfung.** Geschützte Namen, Zahlen und Uhrzeiten werden geprüft; ein unverändertes oder verdächtiges Ergebnis wird verworfen.
-- **Compatibility-Modus für Spiele.** Roblox und andere nicht inspizierbare Fenster erhalten den Paste, ohne falschen „Could not insert“-Fehler.
-- **Fokus-Rückgabe.** SonaBar merkt sich das zuletzt aktive externe Fenster, damit Diktate aus dem App-Fenster im richtigen Ziel landen.
-- **Quellcode-Link.** **About → Source code on GitHub** öffnet das öffentliche Repository.
+- Dictation recognition and ordinary text processing are local. There is no required account, subscription, telemetry service or cloud speech fallback.
+- History and usage statistics are stored locally. History is configurable; raw dictation audio is not retained after successful processing by default. Temporary capture files are cleaned up on completion/cancellation.
+- Notetaker records only after explicit initiation. Ask for appropriate consent from other participants. Summaries require an installed, running local model and an explicit request.
+- The optional MCP helper uses local stdio and is disabled by default. Diagnostic tools expose bounded status/metrics; note tools require separate permissions and per-note approval. Connecting an external AI client can send approved note text to that client/provider. Revoking access prevents future reads but cannot recall text already shared.
+- ICS import reads a file selected by the user and keeps a bounded local event cache. It does not subscribe to remote calendars or start recording when an event begins.
+- GitHub integration reads public repository metadata for one configured repository. The Update Center checks official release metadata and can download supported packages after user action; it does not install or execute them.
+- Google/Outlook calendar OAuth, CalDAV, private GitHub access, Gmail, Notion and Slack are not configured integrations. They are not advertised as working connectors.
 
-Vollständige Änderungen: [CHANGELOG.md](CHANGELOG.md) · [Release v0.1.3](https://github.com/silasnetwin/SonaBar/releases/tag/v0.1.3)
+See [Notetaker and MCP details](docs/v2/NOTETAKER_MCP_MILESTONE.md), [connector and update details](docs/v2/CONNECTORS_UPDATE_MILESTONE.md), and the [privacy and security policy](SECURITY.md).
 
-## Status
+## Installation
 
-| Bereich | Stand |
-| --- | --- |
-| Kompaktes Hauptfenster | Einziges Produktfenster; alle Seiten über **Go to**; Einstellungen über das Zahnrad; Tray **Tools** für Schnellzugriffe |
-| Diktat, Einfügen, History, Snippets, Dateien | Early Access, im Alltag nutzbar |
-| Snippets beim Tippen | Optional, standardmäßig deaktiviert; Passwortfelder und das SonaBar-Fenster werden übersprungen |
-| Meetings, Sprechertrennung, PDF-Export | Early Access; Qualität hängt von der Aufnahme ab |
-| Parakeet TDT 0.6B v3 | Runtime enthalten; Modell auf Abruf; auf CPU verifiziert |
-| Qwen3-ASR 1.7B | Runtime enthalten; Modell auf Abruf; auf CPU verifiziert |
-| Roblox und undurchsichtige Fenster | Compatibility-Paste ohne Rücklesen; das Spiel muss das Ergebnis zeigen |
-| Signierung und Update-Feed | vorbereitet, nicht veröffentlicht |
+Download current published files from [GitHub Releases](https://github.com/silasnetwin/SonaBar/releases):
 
-Bekannte Grenzen stehen in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). Geräte- und App-Checks stehen in [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md).
+- **Installer:** `SonaBar-Setup-x64.exe` installs per user and does not require administrator rights.
+- **Portable:** `SonaBar-Portable-x64.zip`; extract it and launch `SonaBar.App.exe`.
 
-## FAQ
+The installer and portable package are currently unsigned. A checksum can detect accidental file changes, but does not prove who published a file. Review the release and Windows security prompts before running downloaded software. Do not use these links as a promise that a newer release exists; check the Releases page for available assets.
 
-**Verlässt mein Audio den Computer?**
-Nein. Aufnahme, Transkription und das optionale Schreibmodell laufen lokal. Es gibt kein Konto, keine Telemetrie und keinen Listening-Socket.
+Speech models are separate downloads. Install one from SonaBar's Models settings before dictating. Models carry their own terms and licenses. Development builds use a separate data directory from stable installs; do not copy or delete local data directories when switching builds.
 
-**Brauche ich Internet?**
-Nur für den ersten Modell-Download und optionale Updates. Danach funktioniert das Diktat offline.
+## Developer build
 
-**Welches Modell soll ich nehmen?**
-Balanced ist die Alltagsempfehlung und passt auf 8-GB-Rechner. Base ist die Wahl für 4 GB und langsamere Hardware; large-v3 ist für maximale Genauigkeit auf 16-GB-Rechnern gedacht.
+The application is a native C# WPF desktop app targeting Windows, with local C# services and native C/C++ speech runtimes. No browser-based UI runtime is used.
 
-**Funktioniert SonaBar in Claude, Roblox und anderen Apps?**
-SonaBar ist für Browser, Office, Editoren, Chat-Clients und Terminals gebaut. Standard-Textfelder werden geprüft und anschließend befüllt. Bei Spielen wie Roblox, die Windows keine Textprüfung erlauben, sendet der Compatibility-Modus den Paste und meldet `Paste sent — check the app/target`; das Spiel muss den Text selbst anzeigen.
-
-**Werden Passwortfelder befüllt?**
-Nein. Passwortfelder werden erkannt und abgelehnt. Das gilt auch für die optionale Snippet-Ersetzung beim Tippen.
-
-**Wo finde ich Hilfe?**
-In der App unter **About → Help**. Dort stehen Schnellstart, Einfügeprobleme, Datenschutz, Diagnose und die kostenlose Produktpolitik. Die Hilfe ist lokal und benötigt keine externe Website.
-
-**Kann ich SonaBar ohne Installation nutzen?**
-Ja. Das Portable ZIP enthält denselben Build. Entpacken, `SonaBar.App.exe` starten; Einstellungen und History liegen weiterhin unter `%LOCALAPPDATA%\SilasNet\SonaBar`.
-
-**Gibt es eine Mac- oder Linux-Version?**
-Nein. Oberfläche, Hotkeys und Einfüge-Schicht sind Windows-spezifisch.
-
-**Was kostet SonaBar?**
-SonaBar ist kostenlos. Es gibt kein Abo, keine Testphase, keinen Checkout und keinen Lizenzserver. Die App bleibt ohne Konto nutzbar; optionale Modell-Downloads unterliegen den Lizenzen der jeweiligen Modelle. Signierung und automatischer Update-Feed werden unabhängig davon für einen stabilen Release fertiggestellt.
-
-## Entwickler
-
-<details>
-<summary><strong>Aus dem Quellcode bauen</strong></summary>
-
-Voraussetzungen: Git, PowerShell 5.1 oder neuer, Visual Studio 2022 mit C++-Desktop-Workload inklusive CMake und vcpkg. Ein .NET 10 SDK ist optional: `build.ps1` verwendet ein vorhandenes SDK oder installiert bei Bedarf eines nach `.tools/dotnet`.
+Requirements: Windows x64, Git with submodules, .NET 10 SDK, Visual Studio 2022 C++ desktop workload, CMake and vcpkg. From a PowerShell prompt:
 
 ```powershell
-git clone https://github.com/silasnetwin/SonaBar.git
+git clone --recurse-submodules https://github.com/silasnetwin/SonaBar.git
 cd SonaBar
-git submodule update --init --recursive
-
-# Einmalig bauen, testen, veröffentlichen und packen (Portable ZIP + Installer).
-# Bootstrap von .NET 10, CMake-Prüfung und vcpkg-Abhängigkeiten passieren hier.
 ./build.ps1 -Configuration Release
-
-# Danach mit dem lokal gebootstrappten SDK Schritt für Schritt arbeiten:
-./.tools/dotnet/dotnet build SonaBar.slnx -c Release
-./.tools/dotnet/dotnet test  SonaBar.slnx -c Release
 ```
 
-Der Release-Build schreibt `dist/SonaBar-Portable-x64.zip`, `dist/SonaBar-Setup-x64.exe` und `dist/SHA256SUMS.txt`. Er lädt außerdem die gepinnte CPython-Laufzeit und die Qwen-Python-Abhängigkeiten nach `dist/SonaBar/qwen`; die Qwen-Modellgewichte bleiben ein separater, geprüfter Download.
-
-### Nativer Inferenz-Check
+The build script restores dependencies, compiles native runtimes, runs tests and produces the portable ZIP and per-user installer under `dist/`. It may download build dependencies, but does not download speech-model weights. For managed-only iteration after restore:
 
 ```powershell
-./.tools/dotnet/dotnet run --project tests/SonaBar.NativeSmoke -c Release -- third_party/whisper.cpp/samples/jfk.wav artifacts/native-smoke.json
+dotnet build SonaBar.slnx -c Release
+dotnet test SonaBar.slnx -c Release
 ```
 
-Parakeet und Qwen nutzen denselben Harness:
+See [VS Code adapter setup](extensions/sonabar-vscode/README.md), [architecture](docs/v2/ARCHITECTURE.md), [roadmap](docs/v2/ROADMAP.md), [known limitations](docs/v2/KNOWN_LIMITATIONS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-```powershell
-./.tools/dotnet/dotnet run --project tests/SonaBar.NativeSmoke -c Release -- third_party/whisper.cpp/samples/jfk.wav artifacts/parakeet-smoke.json --model=parakeet-tdt-0.6b-v3 --speech-only
+## Known limitations
 
-$env:SONABAR_QWEN_PYTHON="$PWD/dist/SonaBar/qwen/python.exe"
-$env:SONABAR_QWEN_SIDECAR="$PWD/dist/SonaBar/qwen/qwen_sidecar.py"
-./.tools/dotnet/dotnet run --project tests/SonaBar.NativeSmoke -c Release -- third_party/whisper.cpp/samples/jfk.wav artifacts/qwen-smoke.json --model=qwen3-asr-1.7b --speech-only
-```
+- Parakeet and Whisper have not been validated across a broad, representative set of natural German, English and mixed-language speech. Parakeet's current decoder does not expose acoustic language prompting or language identification.
+- German/English grammar correction is conservative. General grammar quality, accents, slang, self-corrections, numbers and technical terminology can vary; review important text before use.
+- UI Automation varies between applications. SonaBar refuses password fields, browser address bars, terminals under restrictive policies, and targets Windows cannot verify. Focus the intended editable field first. Automatic Enter/submission is disabled by default.
+- Notetaker live transcription is batched rather than token-streaming; speaker separation is unavailable. System-audio capture depends on Windows audio devices and has not been verified across all hardware.
+- The VS Code adapter is an explicit snapshot handoff. Codex, Visual Studio and Cursor do not have direct workspace adapters here. The workspace index is bounded and is not a full compiler/parser.
+- MCP compatibility was verified with Codex discovery/protocol checks; invocation selected by a signed-in model inside a chat is not guaranteed. Only approved notes are shared, and external clients may send their content to their provider.
+- External calendar OAuth, CalDAV, private GitHub, Gmail, Notion and Slack are unavailable. Update packages are not authenticated by a trusted publisher signature and are not installed automatically.
+- Mixed-DPI, full-screen overlay behavior, sustained long-session resource use, clean-machine install/uninstall and some physical hotkey/insertion paths still need wider manual testing.
 
-Der Qwen-Sidecar wird mit einer zufälligen Named Pipe pro Prozess und gegenseitiger HMAC-Authentifizierung gestartet. Er hat keinen Listening-Socket, lädt das Modell mit `local_files_only=True` und wird beim Beenden der App beendet.
+Progress and test scope are recorded in [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md) and the milestone reports under [docs/v2](docs/v2/).
 
-### Repository-Aufbau
+## License and acknowledgements
 
-```text
-src/            Anwendung und Module
-tests/          xUnit-Suite und nativer Smoke-Test
-installer/      per-user Installer
-resources/      Icons, Markenvektoren, Lizenzen
-scripts/        Asset- und Dependency-Tooling
-third_party/    gepinnte native Runtimes und Referenzaudio
-docs/           Design, Verifikation und manuelle Testmatrix
-```
+SonaBar application code is proprietary; all rights reserved. See [LICENSE](LICENSE). Third-party runtimes and libraries remain under their own licenses. Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and the accompanying license files before redistribution.
 
-</details>
-
-## Dokumentation
-
-| Dokument | Inhalt |
-| --- | --- |
-| [CHANGELOG.md](CHANGELOG.md) | Versionshistorie und sichtbare Änderungen |
-| [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) | Umgesetzte Funktionen und bekannte Lücken |
-| [docs/MANUAL_TEST_CHECKLIST.md](docs/MANUAL_TEST_CHECKLIST.md) | Geräte-, Installer- und App-Checks |
-| [SECURITY.md](SECURITY.md) | Privater Meldeweg für Sicherheitslücken |
-| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Lizenzen der enthaltenen Komponenten |
-
-## Sicherheit
-
-Bitte öffne für ein Sicherheitsproblem kein öffentliches Issue. Der private Meldeweg steht in [SECURITY.md](SECURITY.md).
-
-## Lizenz
-
-SonaBar ist proprietäre Software von SilasNet. Alle Rechte vorbehalten. Siehe [LICENSE](LICENSE).
-
-Enthaltene Drittanbieter-Komponenten behalten ihre eigenen Lizenzen: whisper.cpp, NeMo-Speech.cpp, llama.cpp, .NET, NAudio, SQLite, PDFsharp, sherpa-onnx, WeSpeaker, CPython, PyTorch und Transformers. Die vollständige Attribution steht in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und unter `resources/licenses/`.
-
----
-
-<div align="center">
-  <p><strong>SonaBar</strong> – ein Produkt von <a href="https://sonabar.silasnet.win">SilasNet</a></p>
-  <p><a href="https://github.com/silasnetwin/SonaBar">Quellcode auf GitHub</a> · <a href="https://github.com/silasnetwin/SonaBar/releases">Releases</a> · <a href="https://github.com/silasnetwin/SonaBar/issues">Issues</a></p>
-  <p><sub>Für Windows gebaut · Early Access 0.1.3 · kein Konto · keine Cloud · keine Telemetrie</sub></p>
-</div>
+SonaBar is developed by [SilasNet](https://github.com/silasnetwin).

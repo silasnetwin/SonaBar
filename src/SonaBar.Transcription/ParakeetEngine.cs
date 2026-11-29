@@ -11,6 +11,22 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     private IntPtr recognizer;
     private string? loadedPath;
     private IReadOnlyList<string> hotwords = [];
+    public int CpuThreads {get;set;}=4;
+    public int EffectiveCpuThreads {get;private set;}=4;
+    private void ApplyThreadLimit()
+    {
+        var requested=Math.Clamp(CpuThreads,1,Math.Min(8,Environment.ProcessorCount));
+        try{EffectiveCpuThreads=ThreadControl.Set(requested);if(EffectiveCpuThreads!=requested)throw new InvalidOperationException("Parakeet rejected the CPU thread limit.");}
+        catch(EntryPointNotFoundException) when(requested==4){EffectiveCpuThreads=4;}
+        catch(EntryPointNotFoundException error){throw new InvalidOperationException("Update the paired Parakeet native runtime to use CPU thread limits.",error);}
+    }
+    private static class ThreadControl
+    {
+        [DllImport("nemo_speech_asr",CallingConvention=CallingConvention.Cdecl,EntryPoint="sonabar_parakeet_set_threads")]
+        internal static extern int Set(int count);
+    }
+    /// <summary>Keep the decoder's own casing and punctuation. False is used only for regression diagnostics.</summary>
+    public bool PreserveDecoderFormatting {get;init;} = true;
     public TranscriptionEngineCapabilities Capabilities => new(false, true, false, ["auto", "en", "bg", "cs", "da", "de", "el", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"], "NVIDIA NeMo-Speech.cpp v0.1.0");
 
     /// <summary>
@@ -26,7 +42,7 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     public async Task WarmAsync(string modelPath, CancellationToken cancellationToken)
     {
         await gate.WaitAsync(cancellationToken);
-        try { await Task.Run(() => Load(modelPath), cancellationToken); }
+        try { await Task.Run(() => {ApplyThreadLimit();Load(modelPath);}, cancellationToken); }
         finally { gate.Release(); }
     }
 
@@ -37,9 +53,12 @@ public sealed class ParakeetEngine : ITranscriptionEngine
         {
             return await Task.Run(() =>
             {
-                cancellationToken.ThrowIfCancellationRequested(); Load(modelPath);
+                cancellationToken.ThrowIfCancellationRequested();ApplyThreadLimit();Load(modelPath);
                 var samples = Read16kMonoWave(waveFile, cancellationToken);
                 var options = Native.DefaultOptions();
+                // The native default is false and actively lowercases/strips self-punctuating TDT output.
+                // Keeping decoder formatting requires no additional model or editing inference.
+                options.Punctuation = PreserveDecoderFormatting;
                 options.LanguageCode = language == "auto" ? IntPtr.Zero : Marshal.StringToCoTaskMemUTF8(language);
                 using var speechContext = Native.SpeechContextMemory.Create(hotwords);
                 if (speechContext.Pointer != IntPtr.Zero)
@@ -62,7 +81,9 @@ public sealed class ParakeetEngine : ITranscriptionEngine
                             if (!string.IsNullOrWhiteSpace(word)) words.Add(new(TimeSpan.FromMilliseconds(Native.ResultWordStart(result, UIntPtr.Zero, (UIntPtr)index)), TimeSpan.FromMilliseconds(Native.ResultWordEnd(result, UIntPtr.Zero, (UIntPtr)index)), word));
                         }
                         var segments = words.Count == 0 ? (string.IsNullOrWhiteSpace(text) ? [] : [new TranscriptSegment(TimeSpan.Zero, TimeSpan.FromSeconds(samples.Length / 16_000d), TextProcessing.Clean(text))]) : words;
-                        var detected = DetectedLanguage(result) ?? language;
+                        // A requested language is not detection evidence. This pinned
+                        // non-prompted TDT model normally supplies no language IDs.
+                        var detected = DetectedLanguage(result) ?? "auto";
                         return new TranscriptionResult(TextProcessing.Clean(text), detected, TimeSpan.FromSeconds(samples.Length / 16_000d), segments);
                     }
                     finally { if (result != IntPtr.Zero) Native.DestroyResult(result); }
@@ -108,9 +129,17 @@ public sealed class ParakeetEngine : ITranscriptionEngine
     {
         using var reader = new AudioFileReader(path);
         if (reader.WaveFormat.SampleRate != 16_000 || reader.WaveFormat.Channels != 1) throw new InvalidDataException("SonaBar speech input must be a 16 kHz mono WAV file.");
-        var all = new List<float>(); var buffer = new float[16_384]; int read;
-        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0) { token.ThrowIfCancellationRequested(); all.AddRange(buffer.AsSpan(0, read).ToArray()); }
-        return all.ToArray();
+        var samples=new float[checked((int)(reader.Length/sizeof(float)))];
+        var offset=0;
+        while(offset<samples.Length)
+        {
+            token.ThrowIfCancellationRequested();
+            var read=reader.Read(samples,offset,Math.Min(16384,samples.Length-offset));
+            if(read==0)break;
+            offset+=read;
+        }
+        if(offset!=samples.Length)Array.Resize(ref samples,offset);
+        return samples;
     }
 
     private static class Native
@@ -182,7 +211,9 @@ public sealed class ParakeetEngine : ITranscriptionEngine
 /// <summary>Selects an engine using verified model metadata rather than UI state.</summary>
 public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEngine parakeet, QwenEngine qwen) : ITranscriptionEngine
 {
-    public TranscriptionEngineCapabilities Capabilities => new(true, true, true, Languages.All.Keys.ToArray(), "SonaBar local engine router");
+    private readonly SemaphoreSlim selectionGate=new(1,1);
+    private volatile ITranscriptionEngine? active;
+    public TranscriptionEngineCapabilities Capabilities => active?.Capabilities??new(false,true,false,Languages.All.Keys.ToArray(),"SonaBar local engine router");
     /// <summary>The backend Whisper actually loaded, or null before the first load.</summary>
     public bool? WhisperUsingGpu => WhisperEngine.UsingGpu;
     /// <summary>Forwards Whisper's CPU-fallback notice without exposing the engine.</summary>
@@ -194,6 +225,8 @@ public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEng
     {
         var engine = Select(modelPath);
         if (engine is QwenEngine) return QwenLanguages.IsSupported(language) ? language : "auto";
+        // Preserve supported codes for native postprocessing. The UI must not
+        // describe this as acoustic language conditioning for Parakeet v3.
         if (engine is ParakeetEngine && language != "auto" && !engine.Capabilities.Languages.Contains(language, StringComparer.OrdinalIgnoreCase)) return "auto";
         return language;
     }
@@ -205,8 +238,28 @@ public sealed class TranscriptionEngineRouter(WhisperEngine whisper, ParakeetEng
         return whisper;
     }
     public void ConfigureHotwords(IEnumerable<string?>? words) => parakeet.ConfigureHotwords(words);
-    public Task WarmAsync(string modelPath, CancellationToken cancellationToken) => Select(modelPath).WarmAsync(modelPath, cancellationToken);
-    public Task<TranscriptionResult> TranscribeAsync(string waveFile, string modelPath, string language, string prompt, bool keepLoaded, CancellationToken cancellationToken) => Select(modelPath).TranscribeAsync(waveFile, modelPath, language, prompt, keepLoaded, cancellationToken);
-    public Task UnloadAsync(CancellationToken cancellationToken) => Task.WhenAll(whisper.UnloadAsync(cancellationToken), parakeet.UnloadAsync(cancellationToken), qwen.UnloadAsync(cancellationToken));
-    public void Dispose() { whisper.Dispose(); parakeet.Dispose(); qwen.Dispose(); }
+    public void ConfigureParakeetThreads(int threads)=>parakeet.CpuThreads=threads;
+    public async Task WarmAsync(string modelPath,CancellationToken cancellationToken)=>
+        await UseAsync(modelPath,async engine=>{await engine.WarmAsync(modelPath,cancellationToken);return true;},cancellationToken);
+    public Task<TranscriptionResult> TranscribeAsync(string waveFile,string modelPath,string language,string prompt,bool keepLoaded,CancellationToken cancellationToken)=>
+        UseAsync(modelPath,engine=>engine.TranscribeAsync(waveFile,modelPath,language,prompt,keepLoaded,cancellationToken),cancellationToken);
+    private async Task<T> UseAsync<T>(string modelPath,Func<ITranscriptionEngine,Task<T>> work,CancellationToken token)
+    {
+        await selectionGate.WaitAsync(token);
+        try
+        {
+            var selected=Select(modelPath);
+            if(active is not null&&!ReferenceEquals(active,selected))await active.UnloadAsync(token);
+            active=selected;
+            return await work(selected);
+        }
+        finally{selectionGate.Release();}
+    }
+    public async Task UnloadAsync(CancellationToken token)
+    {
+        await selectionGate.WaitAsync(token);
+        try{await Task.WhenAll(whisper.UnloadAsync(token),parakeet.UnloadAsync(token),qwen.UnloadAsync(token));active=null;}
+        finally{selectionGate.Release();}
+    }
+    public void Dispose() { whisper.Dispose(); parakeet.Dispose(); qwen.Dispose();selectionGate.Dispose(); }
 }

@@ -13,15 +13,41 @@ using Microsoft.Win32;
 namespace SonaBar.Setup;
 internal static class Program
 {
-    private static readonly string InstallRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","SonaBar");
-    private const string UninstallKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\SilasNet.SonaBar";
+#if SONABAR_DEVELOPMENT
+    private const string ProductFolder="SonaBar2Development";
+    private const string ShortcutName="SonaBar 2.0 Development";
+    private const string RegistrationName="SilasNet.SonaBar2Development";
+    private const string StartupName="SonaBar2Development";
+#else
+    private const string ProductFolder="SonaBar";
+    private const string ShortcutName="SonaBar";
+    private const string RegistrationName="SilasNet.SonaBar";
+    private const string StartupName="SonaBar";
+#endif
+    private static readonly string InstallRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs",ProductFolder);
+    private static readonly string UninstallKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\"+RegistrationName;
     [STAThread] private static void Main(string[] args)
     {
         var app=new Application();
+        if(args.Length==2 && args[0]=="--verify-payload")
+        {
+            using var payload=Assembly.GetExecutingAssembly().GetManifestResourceStream("SonaBar.Payload.zip")??throw new InvalidDataException("Missing payload.");
+            using var archive=new ZipArchive(payload,ZipArchiveMode.Read);
+            foreach(var entry in archive.Entries)
+            {
+                var path=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"SonaBar-payload-check",entry.FullName));
+                var root=Path.GetFullPath(Path.Combine(Path.GetTempPath(),"SonaBar-payload-check"))+Path.DirectorySeparatorChar;
+                if(!path.StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Unsafe payload path.");
+            }
+            foreach(var required in new[]{"SonaBar.App.exe","SonaBar.App.dll","SonaBar.Transcription.dll","nemo_speech_asr_c.dll","whisper.dll","native/ffmpeg.exe","THIRD_PARTY_NOTICES.md"})
+                if(!archive.Entries.Any(entry=>entry.FullName.Replace('\\','/')==required))throw new InvalidDataException("Missing payload file "+required);
+            File.WriteAllText(args[1],"Verified embedded payload for "+InstallRoot+" with "+archive.Entries.Count+" entries.");
+            return;
+        }
         if(args.Contains("--uninstall")){Uninstall();return;}
         if(args.Contains("--update")){ApplyUpdate(args);return;}
-        var canvas=new SolidColorBrush(Color.FromRgb(236,236,236));var card=new SolidColorBrush(Colors.White);var ink=new SolidColorBrush(Color.FromRgb(29,29,31));var accent=new SolidColorBrush(Color.FromRgb(0,102,204));var action=new SolidColorBrush(Color.FromRgb(47,168,79));
-        var window=new Window{Title="Install SonaBar",Width=540,Height=460,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=canvas,Foreground=ink,FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI")};
+        var canvas=new SolidColorBrush(Color.FromRgb(241,240,235));var card=new SolidColorBrush(Color.FromRgb(250,250,248));var ink=new SolidColorBrush(Color.FromRgb(29,29,31));var accent=new SolidColorBrush(Color.FromRgb(40,123,118));var action=new SolidColorBrush(Color.FromRgb(40,123,118));
+        var window=new Window{Title="Install "+ShortcutName,Width=540,Height=460,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=canvas,Foreground=ink,FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI")};
         var stack=new StackPanel{Margin=new Thickness(32)};
         var eyebrow=new TextBlock{Text="SONABAR  /  WINDOWS",FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=accent,Margin=new Thickness(0,0,0,8)};stack.Children.Add(eyebrow);
         stack.Children.Add(new TextBlock{Text="SonaBar",FontSize=34,FontWeight=FontWeights.SemiBold});
@@ -42,9 +68,9 @@ internal static class Program
                 if(Process.GetProcessesByName("SonaBar.App").Length>0)throw new InvalidOperationException("Quit SonaBar from the system tray before installing an update.");
                 bool shortcut=desktop.IsChecked==true;
                 await Task.Run(()=>Install(new Progress<double>(p=>window.Dispatcher.Invoke(()=>progress.Value=p))));
-                Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"SonaBar.lnk"));
-                if(shortcut)Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SonaBar.lnk"));
-                using var key=Registry.CurrentUser.CreateSubKey(UninstallKey);key.SetValue("DisplayName","SonaBar");key.SetValue("Publisher","SilasNet");key.SetValue("DisplayVersion",Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)??"0.1.3");key.SetValue("InstallLocation",InstallRoot);key.SetValue("DisplayIcon",Path.Combine(InstallRoot,"SonaBar.App.exe"));key.SetValue("UninstallString",$"\"{Path.Combine(InstallRoot,"SonaBar-Uninstall.exe")}\" --uninstall");key.SetValue("NoModify",1);key.SetValue("NoRepair",1);
+                Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),ShortcutName+".lnk"));
+                if(shortcut)Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),ShortcutName+".lnk"));
+                using var key=Registry.CurrentUser.CreateSubKey(UninstallKey);key.SetValue("DisplayName",ShortcutName);key.SetValue("Publisher","SilasNet");key.SetValue("DisplayVersion",Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)??"0.1.3");key.SetValue("InstallLocation",InstallRoot);key.SetValue("DisplayIcon",Path.Combine(InstallRoot,"SonaBar.App.exe"));key.SetValue("UninstallString",$"\"{Path.Combine(InstallRoot,"SonaBar-Uninstall.exe")}\" --uninstall");key.SetValue("NoModify",1);key.SetValue("NoRepair",1);
                 status.Text="Installed. Your voice is ready for a new home.";install.Content="Launch SonaBar";install.IsEnabled=true;running=false;
                 Process.Start(new ProcessStartInfo(Path.Combine(InstallRoot,"SonaBar.App.exe")){UseShellExecute=true});window.Close();
             }
@@ -109,8 +135,8 @@ internal static class Program
         try
         {
             if(Directory.Exists(InstallRoot))Directory.Delete(InstallRoot,true);
-            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"SonaBar.lnk"));File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"SonaBar.lnk"));
-            Registry.CurrentUser.DeleteSubKeyTree(UninstallKey,false);using var startup=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true);startup?.DeleteValue("SonaBar",false);MessageBox.Show("SonaBar has been uninstalled. Your local data has been preserved.");
+            File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),ShortcutName+".lnk"));File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),ShortcutName+".lnk"));
+            Registry.CurrentUser.DeleteSubKeyTree(UninstallKey,false);using var startup=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true);startup?.DeleteValue(StartupName,false);MessageBox.Show("SonaBar has been uninstalled. Your local data has been preserved.");
         }
         catch(Exception e){MessageBox.Show("Could not finish uninstalling: "+e.Message);}
     }

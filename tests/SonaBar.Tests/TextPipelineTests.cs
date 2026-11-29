@@ -122,6 +122,29 @@ public class TextPipelineTests
     [InlineData("Er sagte: \"ähm, das passt\".", "Er sagte: \"ähm, das passt\".")]
     public void FillerRemovalOnlyRemovesUnambiguousInterjections(string input, string expected) => Assert.Equal(expected, SpeechCleanup.RemoveUnambiguousFillers(input));
     [Theory]
+    [InlineData("wir ähm treffen uns um zehn", "wir treffen uns um zehn")]
+    [InlineData("we uh meet tomorrow", "we meet tomorrow")]
+    [InlineData("also das ist so wichtig", "also das ist so wichtig")]
+    [InlineData("Das Wort ähm ist eine Interjektion", "Das Wort ähm ist eine Interjektion")]
+    [InlineData("uh = 4", "uh = 4")]
+    [InlineData("https://example.com/uh", "https://example.com/uh")]
+    public void HesitationsAreRemovedWithoutChangingMeaningfulTokens(string input,string expected) => Assert.Equal(expected,SpeechCleanup.RemoveUnambiguousFillers(input));
+    [Theory]
+    [InlineData("morgen treffen wir uns", "Morgen treffen wir uns.")]
+    [InlineData("we meet at ten", "We meet at ten.")]
+    [InlineData("iPhone bleibt mein Gerät", "iPhone bleibt mein Gerät.")]
+    [InlineData("Hello, how are you?", "Hello, how are you?")]
+    [InlineData("BuildReport", "BuildReport")]
+    [InlineData("https://example.com/a/b", "https://example.com/a/b")]
+    [InlineData("var count = 3;", "var count = 3;")]
+    public void SentencePunctuationPreservesLiteralText(string input,string expected) => Assert.Equal(expected,SpeechCleanup.AddSentencePunctuation(input));
+    [Fact]
+    public void LiteralSurfacesSkipProsePunctuationAndFillerRemoval()
+    {
+        var settings=new AppSettings{RemoveFillers=true,AutomaticPunctuation=true,CorrectObviousMistakes=false};
+        Assert.Equal("uh run the task",OutputPipeline.Prepare("uh run the task",settings,false));
+    }
+    [Theory]
     [InlineData("outlook.exe", "", WritingSurface.Email)]
     [InlineData("discord.exe", "", WritingSurface.Chat)]
     [InlineData("chrome.exe", "Inbox - Gmail - Google Chrome", WritingSurface.Email)]

@@ -17,6 +17,8 @@ public sealed class GlobalHotkeyService : IDisposable
     private nint hook, mouseHook;
     private int? held;
     private bool typedEnabled;
+    private bool capsHeld;
+    public Func<bool>? RecordingActive { get; set; }
     private nint typedForeground, typedFocus;
     private int typedSuppressKeyUp;
     private long typedSuppressUntil;
@@ -60,7 +62,7 @@ public sealed class GlobalHotkeyService : IDisposable
     }
     private void Add(int id, Hotkey key)
     {
-        if (!Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
+        if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
         bindings[id] = key;
     }
     private nint WindowProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
@@ -75,6 +77,21 @@ public sealed class GlobalHotkeyService : IDisposable
             var message = (int)wParam;
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
             var injected = (info.Flags & 0x10) != 0;
+            if (!injected && info.VkCode == 20 && bindings.TryGetValue(1, out var caps) && caps.Modifiers == 0 && caps.Key == 20)
+            {
+                var down = message is 0x100 or 0x104;
+                if (capsHeld != down)
+                {
+                    capsHeld = down;
+                    source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(1, down));
+                }
+                return 1;
+            }
+            if (!injected && info.VkCode == 27 && message == 0x100 && RecordingActive?.Invoke() == true)
+            {
+                source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(0, true));
+                return 1;
+            }
             if (!injected && (message is 0x100 or 0x104) && HandleTypedKeyDown(info)) return 1;
             if (!injected && (message is 0x101 or 0x105)) HandleTypedKeyUp(info);
             if ((message == 0x101 || message == 0x105) && held is int id && bindings.TryGetValue(id, out var key) && info.VkCode == key.Key)
@@ -264,7 +281,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private void Recover() => source.Dispatcher.BeginInvoke(() =>
     {
         held = null; typedBuffer.Clear(); typedForeground = 0; typedFocus = 0; typedSuppressKeyUp = 0; typedReplacing = false;
-        foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
+        foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
     });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Recover(); }
     private void SessionChanged(object sender, SessionSwitchEventArgs e) { if (e.Reason == SessionSwitchReason.SessionUnlock) Recover(); }
@@ -300,7 +317,7 @@ public static class WindowIntegration
             DwmSetWindowAttribute(handle, DwmwaUseImmersiveDarkMode, ref mode, sizeof(int));
             var caption = captionColor;
             DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
-            var border = dark ? 0x002A2F37 : 0x00DFE3E9;
+            var border = dark ? 0x00353030 : 0x00DBE3E5;
             DwmSetWindowAttribute(handle, DwmwaBorderColor, ref border, sizeof(int));
             // Windows 11 rounds window corners itself; older systems simply ignore the request.
             var corners = 2;
@@ -337,7 +354,25 @@ public static class WindowIntegration
         var y=savedY.HasValue?point.Y:area.Bottom-pixelHeight-(int)(32*dpi/96);
         Native.SetWindowPos(window,0,Math.Clamp(x,area.Left,area.Right-pixelWidth),Math.Clamp(y,area.Top,area.Bottom-pixelHeight),pixelWidth,pixelHeight,0x0010|0x0004);
     }
+    public static void PositionMiniPanel(nint panel,nint anchor,double width,double height)
+    {
+        if(!Native.GetWindowRect(anchor,out var rect))return;
+        var point=new System.Drawing.Point(rect.Left+(rect.Right-rect.Left)/2,rect.Top);
+        var area=System.Windows.Forms.Screen.FromPoint(point).WorkingArea;
+        var monitor=Native.MonitorFromPoint(new Native.POINT{X=point.X,Y=point.Y},2);
+        if(Native.GetDpiForMonitor(monitor,0,out var dpi,out _)!=0)dpi=96;
+        var w=Math.Min(area.Width,(int)Math.Ceiling(width*dpi/96));var h=Math.Min(area.Height,(int)Math.Ceiling(height*dpi/96));var gap=(int)(8*dpi/96);
+        var y=rect.Top-h-gap;if(y<area.Top)y=rect.Bottom+gap;
+        Native.SetWindowPos(panel,0,Math.Clamp(point.X-w/2,area.Left,area.Right-w),Math.Clamp(y,area.Top,area.Bottom-h),w,h,0x0010|0x0004);
+    }
     public static (int Left,int Top) WindowPosition(nint window){if(!Native.GetWindowRect(window,out var rect))throw new InvalidOperationException("Could not save overlay position.");return(rect.Left,rect.Top);}
+    public static void RemoveOverlayFrame(nint handle)
+    {
+        if(handle==0)return;
+        var noBorder=unchecked((int)0xFFFFFFFE);var noCorners=1;
+        DwmSetWindowAttribute(handle,34,ref noBorder,sizeof(int));
+        DwmSetWindowAttribute(handle,33,ref noCorners,sizeof(int));
+    }
     public static void MakeNonActivating(nint handle) => Native.SetWindowLongPtr(handle, -20, Native.GetWindowLongPtr(handle, -20) | 0x08000000 | 0x00000080);
     public static void SetStartup(bool enabled)
     {

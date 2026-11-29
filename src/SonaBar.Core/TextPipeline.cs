@@ -13,7 +13,7 @@ public static class SpeechProfiles
         _ => "Recommended · better recognition of natural everyday speech"
     };
 }
-public enum SpokenAction { None, Translate, ChatGptPrompt, Lowercase, Uppercase, RemoveFillers, Bullets, ProfessionalEmail, Friendly, SpellingOnly, Summarize }
+public enum SpokenAction { None, Translate, ChatGptPrompt, Lowercase, Uppercase, RemoveFillers, Bullets, ProfessionalEmail, Friendly, SpellingOnly, Summarize, Grammar, Format, Shorten }
 public sealed record SpokenRequest(string Content, SpokenAction Action, string? Language = null);
 
 /// <summary>Describes how a spoken command is carried out.</summary>
@@ -34,6 +34,9 @@ public static class SpokenActions
             SpokenAction.ProfessionalEmail => "Rewrite the source as a professional email. Keep the same facts, names, numbers, requests and commitments. Do not invent a subject line, a greeting, a closing or a signature that the source does not contain. Output only the email body.",
             SpokenAction.Friendly => "Rewrite the source in a warmer, friendlier tone. Keep the same facts, names, numbers and requests. Do not add information.",
             SpokenAction.SpellingOnly => "Correct spelling only. Do not change grammar, word order, wording, tone or style. Keep the same facts, names and numbers. Output only the corrected text.",
+            SpokenAction.Grammar => "Correct spelling, grammar, capitalization and punctuation. Keep the original meaning, casual tone, languages and technical vocabulary. Do not translate.",
+            SpokenAction.Format => "Improve paragraph boundaries, punctuation and readability. Preserve the words and original languages wherever possible. Do not add headings or facts that were not requested.",
+            SpokenAction.Shorten => "Make the text more concise while preserving names, numbers, negations, technical terminology, essential facts and the original languages. Do not add information.",
             SpokenAction.Summarize => "Summarize the source in fewer words. Keep every essential fact, name, date, number and request. Do not invent new information and do not answer the source.",
             SpokenAction.RemoveFillers => "Remove hesitation fillers that carry no meaning, such as 'ähm', 'uhm', 'also' used as a stall and repeated filler words. Preserve words that carry meaning, including 'also', 'quasi', 'sozusagen' and 'naja'. Keep the facts, names, numbers and intent unchanged.",
             _ => ""
@@ -44,6 +47,12 @@ public static class SpokenActions
 
     /// <summary>Short examples shown in the settings so the commands are discoverable.</summary>
     public static IReadOnlyList<(string Spoken, string Effect)> Examples { get; } = [
+        ("Ich will diesen Text auf Englisch haben.", "Translates the preceding text in the same recording."),
+        ("Korrigiere die Grammatik.", "Corrects grammar with the local writing model."),
+        ("Verbessere die Formatierung.", "Improves formatting."),
+        ("Mach das kürzer.", "Shortens while preserving details."),
+        ("Mach daraus einen professionellen Prompt.", "Creates a professional AI prompt."),
+        ("Please fix the grammar.", "Corrects the preceding text."),
         ("Übersetze den Text auf Englisch.", "Translates the dictation."),
         ("Mach daraus eine professionelle E-Mail.", "Rewrites the dictation as a professional email."),
         ("Formuliere das freundlicher.", "Rewrites the dictation in a friendlier tone."),
@@ -117,11 +126,16 @@ public static partial class SpokenInstructions
     public static SpokenRequest Parse(string text)
     {
         var prompt = Regex.Match(text, @"(?:[,.;!?]\s*|\s+)(?:bitte\s+)?(?:mach(?:e)?\s+(?:mir\s+)?(?:daraus|aus\s+(?:diesem|dem)\s+text)\s+(?:bitte\s+)?(?:einen?\s+)?(?:guten?\s+|optimierten?\s+)?prompt\s+f[uü]r\s+chat\s*gpt|(?:turn|make)\s+(?:this|that)\s+into\s+(?:a\s+)?(?:chat\s*gpt\s+prompt|prompt\s+for\s+chat\s*gpt))\s*(?:bitte|please)?[.!?]*\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        if (prompt.Success && prompt.Index > 0) return new(text[..prompt.Index].Trim(), SpokenAction.ChatGptPrompt);
+        if (prompt.Success && prompt.Index > 0&&IsIntentionalBoundary(text,prompt.Index)) return new(ContentBeforeCommand(text,prompt.Index), SpokenAction.ChatGptPrompt);
+        foreach(var (pattern,action) in NaturalCommandPatterns)
+        {
+            var command=pattern.Match(text);
+            if(command.Success&&command.Index>0&&IsIntentionalBoundary(text,command.Index))return new(ContentBeforeCommand(text,command.Index),action);
+        }
         foreach(var pattern in TranslationCommandPatterns)
         {
             var translation=pattern.Match(text);
-            if(!translation.Success||translation.Index<=0||!TryLanguage(translation.Groups["language"].Value,out var language))continue;
+            if(!translation.Success||translation.Index<=0||!IsIntentionalBoundary(text,translation.Index)||!TryLanguage(translation.Groups["language"].Value,out var language))continue;
             var content=ContentBeforeCommand(text,translation.Index);
             if(!string.IsNullOrWhiteSpace(content))return new(content,SpokenAction.Translate,language);
         }
@@ -131,12 +145,38 @@ public static partial class SpokenInstructions
         foreach(var (pattern,action) in FormattingCommandPatterns)
         {
             var command=pattern.Match(text);
-            if(!command.Success||command.Index<=0)continue;
+            if(!command.Success||command.Index<=0||!IsIntentionalBoundary(text,command.Index))continue;
             var content=ContentBeforeCommand(text,command.Index);
             if(!string.IsNullOrWhiteSpace(content))return new(content,action);
         }
         return new(text, SpokenAction.None);
     }
+    private static bool IsIntentionalBoundary(string text,int index)
+    {
+        var prefix=text[..index].Trim().TrimEnd('.',',',':',';','!','?').Trim();
+        if(prefix.Equals("please",StringComparison.OrdinalIgnoreCase)||prefix.Equals("bitte",StringComparison.OrdinalIgnoreCase))return false;
+        var quote=false;var code=false;char close='\0';
+        foreach(var ch in text.AsSpan(0,index))
+        {
+            if(ch=='`'){code=!code;continue;}
+            if(code)continue;
+            if(quote){if(ch==close){quote=false;close='\0';}}
+            else if(ch is '"' or '„' or '“'){quote=true;close=ch=='„'?'“':ch=='“'?'”':'"';}
+        }
+        if(quote||code)return false;
+        return !Regex.IsMatch(text[..index].TrimEnd(),@"(?:\b(?:said|says|asked|sagte|sagt|fragte|zitiere)|(?:der\s+)?(?:Satz|Befehl|Ausdruck)\s+lautet|(?:the\s+)?(?:phrase|command)\s+is)\s*[:;,]?\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(50));
+    }
+    private static readonly (Regex Pattern,SpokenAction Action)[] NaturalCommandPatterns=
+    [
+        (new(@"(?:[.!?;:]\s*|\s+)(?:bitte\s+)?(?:korrigier(?:e)?|verbessere)\s+(?:(?:bitte|nur)\s+)?(?:die\s+)?grammatik(?:\s+und\s+(?:die\s+)?rechtschreibung)?(?:\s+(?:dieses|des)\s+textes)?\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.Grammar),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:fix|correct)\s+(?:the\s+)?grammar(?:\s+and\s+spelling)?(?:\s+(?:in|of)\s+(?:this|that)(?:\s+text)?)?\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.Grammar),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:fix|correct)\s+(?:only\s+)?(?:the\s+)?spelling(?:\s+(?:in|of)\s+(?:this|that)(?:\s+text)?)?\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.SpellingOnly),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?remove\s+(?:the\s+)?filler\s+words(?:\s+from\s+(?:this|that)(?:\s+text)?)?\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.RemoveFillers),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:improve\s+(?:the\s+)?formatting|format\s+(?:this|that)(?:\s+text)?|verbessere\s+(?:bitte\s+)?(?:die\s+)?formatierung)\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.Format),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:shorten\s+(?:this|that)(?:\s+text)?|make\s+(?:this|that)\s+shorter|(?:mach(?:e)?|formuliere)\s+das\s+(?:bitte\s+)?k[uü]rzer|k[uü]rze\s+(?:bitte\s+)?(?:das|den\s+text))\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.Shorten),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:(?:mach(?:e)?|formuliere)\s+daraus\s+(?:bitte\s+)?einen\s+professionellen\s+(?:ki-?)?prompt|(?:make|turn)\s+(?:this|that)\s+into\s+a\s+professional\s+(?:AI\s+)?prompt|create\s+a\s+professional\s+(?:AI\s+)?prompt\s+from\s+(?:this|that))\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.ChatGptPrompt),
+        (new(@"(?:[.!?;:]\s*|\s+)(?:please\s+)?(?:turn|format)\s+(?:this|that)\s+(?:into|as)\s+(?:a\s+)?(?:bullet\s+(?:points|list)|bullets)\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),SpokenAction.Bullets)
+    ];
     private static string ContentBeforeCommand(string text,int commandStart)
     {
         var content=text[..commandStart].TrimEnd();
@@ -147,6 +187,8 @@ public static partial class SpokenInstructions
     }
     private static readonly Regex[] TranslationCommandPatterns =
     [
+        new(@"(?:[.!?;:]\s*|\s+)ich\s+(?:will|m[oö]chte)\s+(?:diesen\s+text|das)\s+(?:bitte\s+)?auf\s+(?<language>[\p{L}]+)\s+haben\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),
+        new(@"(?:[.!?;:]\s*|\s+)(?:I\s+(?:want|would\s+like)|I'd\s+like)\s+(?:this|that)(?:\s+text)?\s+(?:in|translated\s+(?:into|to))\s+(?<language>[\p{L}]+)\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),
         // “Übersetze das bitte ins Englische.”
         new(@"(?:[,.;!?;:]\s*|\s+)(?:bitte\s+)?[uü]bersetz(?:e|t)?\s+(?:(?:das|dies(?:en|e)?|den\s+text|alles|es)\s+)?(?:bitte\s+|doch\s+|mal\s+)?(?:auf|in|ins)\s+(?<language>[\p{L}]+)(?:\s+(?:bitte|doch|mal))?\s*[.!?]*\s*$",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant),
         // “... und das hätte ich jetzt gerne auf Englisch übersetzt.”
@@ -242,23 +284,26 @@ public static class OutputPipeline
         return outputWords.Intersect(originalWords).Count() >= originalWords.Count * .65 && result.Length <= source.Length * 2.2;
     }
     public static string Format(string text, OutputCasing casing) => casing switch { OutputCasing.Lowercase => text.Replace("İ", "i\u0307", StringComparison.Ordinal).ToLowerInvariant(), OutputCasing.Uppercase => text.Replace("ß", "SS", StringComparison.Ordinal).ToUpperInvariant(), _ => text };
-    public static string CorrectExplicitSelfCorrections(string text)
-    {
-        const string marker = @"(?:[,;.!]\s*|\s+)(?:(?:ey|ei|ähm?|eh|oh|nein|sorry|no)\s*[,;]?\s*)?(?:ich\s+mein(?:e|te)?|i\s+mean|i\s+meant)\s*[,;]?\s*";
-        // Exact time corrections are unambiguous; free-form corrections are left for the local editor.
-        return Regex.Replace(text, @"\b(?:um|at)\s+\d{1,2}(?::\d{2})?(?:\s*(?:Uhr|am|pm))?" + marker + @"(?<replacement>(?:um|at)\s+\d{1,2}(?::\d{2})?(?:\s*(?:Uhr|am|pm))?)", m => m.Groups["replacement"].Value, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    }
+    public static string CorrectExplicitSelfCorrections(string text)=>SpeechCleanup.Correct(text);
     public static string ApplyVocabulary(string text, IEnumerable<VocabularyCorrection> dictionary)
     {
         foreach (var correction in dictionary.Where(x => !string.IsNullOrWhiteSpace(x.Heard) && !string.IsNullOrWhiteSpace(x.Intended)).OrderByDescending(x => x.Heard.Length))
             text = Regex.Replace(text, @"(?<![\p{L}\p{N}_])" + Regex.Escape(correction.Heard) + @"(?![\p{L}\p{N}_])", _ => correction.Intended, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         return text;
     }
-    public static string Prepare(string text, AppSettings settings)
+    public static string Prepare(string text, AppSettings settings,bool prose=true)
     {
+        // Code and terminal targets retain literal content, including whitespace and identifiers.
+        if(!prose)return text;
         text = TextProcessing.Clean(text);
-        if (settings.CorrectObviousMistakes) text = ApplyVocabulary(SpeechCleanup.Correct(CorrectExplicitSelfCorrections(text)), settings.VocabularyCorrections);
-        if (settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
+        if (settings.CorrectObviousMistakes)
+        {
+            text = ApplyVocabulary(CorrectExplicitSelfCorrections(text), settings.VocabularyCorrections);
+            text = SpeechCleanup.UseDictionarySpelling(text,settings.PreferredSpellings);
+        }
+        if (prose && settings.RemoveFillers) text = SpeechCleanup.RemoveUnambiguousFillers(text);
+        if (settings.SpokenPunctuation)text=SpeechCleanup.ExpandSpokenPunctuation(text);
+        if (prose && settings.AutomaticPunctuation) text = SpeechCleanup.AddSentencePunctuation(text);
         return text;
     }
     public static string EditingInstruction(AppSettings settings, string appInstruction, SpokenRequest request)

@@ -3,7 +3,11 @@ namespace SonaBar.App;
 // this shared Window style explicitly instead of depending on base-type lookup.
 public class ThemedWindow : Window
 {
-    public ThemedWindow() => SetResourceReference(StyleProperty, "AppWindow");
+    public ThemedWindow()
+    {
+        SetResourceReference(StyleProperty,"AppWindow");
+        SourceInitialized+=(_,_)=>Theme.ApplyWindow(this);
+    }
 
     /// <summary>
     /// Keeps the standard Windows frame with the minimise, maximise and close buttons that

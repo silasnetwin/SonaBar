@@ -156,7 +156,7 @@ public sealed class SettingsDialog : ThemedWindow
         content.Children.Add(Ui.Text("Changes apply to your next dictation. Everything stays on this PC.", 13, true));
         content.Children.Add(Ui.Card(Ui.Text("Dictation", 20),
             Ui.SettingRow("Mode", "Push to talk discards accidental short presses.", mode),
-            Ui.SettingRow("Hotkey", "Click the field and press a new shortcut.", hotkeyBox),
+            Ui.SettingRow("Hotkey", "Press a shortcut, or Caps Lock. Select Push to talk for hold recording.", hotkeyBox),
             Ui.SettingRow("Minimum hold", "A shorter push-to-talk press is discarded.", hold)));
         content.Children.Add(Ui.Card(Ui.Text("Speech", 20),
             Ui.SettingRow("Model", "Installed models, plus the current choice.", model),

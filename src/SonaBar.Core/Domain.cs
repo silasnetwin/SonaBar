@@ -57,7 +57,7 @@ public sealed record Hotkey(uint Modifiers, uint Key)
     public override string ToString() => $"{((Modifiers & 2) != 0 ? "Ctrl + " : "")}{((Modifiers & 4) != 0 ? "Shift + " : "")}{((Modifiers & 1) != 0 ? "Alt + " : "")}{((Modifiers & 8) != 0 ? "Win + " : "")}{KeyName(Key)}";
     private static string KeyName(uint key) => key switch
     {
-        8 => "Backspace", 9 => "Tab", 13 => "Enter", 27 => "Escape", 32 => "Space",
+        8 => "Backspace", 9 => "Tab", 13 => "Enter", 20 => "Caps Lock", 27 => "Escape", 32 => "Space",
         33 => "Page Up", 34 => "Page Down", 35 => "End", 36 => "Home",
         37 => "Left", 38 => "Up", 39 => "Right", 40 => "Down",
         45 => "Insert", 46 => "Delete",
@@ -69,6 +69,14 @@ public sealed record Hotkey(uint Modifiers, uint Key)
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 5;
+    public bool McpEnabled {get;set;}
+    public List<string> McpPermissions {get;set;}=McpPolicy.Diagnostics.ToList();
+    public bool VibeCodingEnabled {get;set;}
+    public bool VibeCodingAutomatic {get;set;}=true;
+    public bool VibeCodingFiles {get;set;}=true;
+    public bool VibeCodingSymbols {get;set;}=true;
+    public string VibeCodingApps {get;set;}="Codex.exe;Code.exe;devenv.exe;Cursor.exe;WindowsTerminal.exe";
+    public bool VibeActive(string app)=>VibeCodingEnabled&&(!VibeCodingAutomatic||(VibeCodingApps??"").Split(';',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Contains(app,StringComparer.OrdinalIgnoreCase));
     public bool Onboarded { get; set; }
     public string Language { get; set; } = "auto";
     public string SpeechModel { get; set; } = "small";
@@ -78,11 +86,24 @@ public sealed class AppSettings
     public bool UseCustomSpeechModel {get;set;}
     public OutputCasing OutputCasing {get;set;}
     public bool AutomaticPunctuation {get;set;} = true;
+    /// <summary>Opt-in explicit German punctuation words. Literal text and code bypass this.</summary>
+    public bool SpokenPunctuation {get;set;}
     public bool CorrectObviousMistakes {get;set;} = true;
     public bool SpokenInstructions {get;set;} = true;
     public bool ShowQuickActions {get;set;} = true;
+    /// <summary>Opt-in brief confirmation inside the compact recording pill. Errors stay visible.</summary>
+    public bool ShowSuccessConfirmation {get;set;}
+    public bool ShowMiniWhenIdle {get;set;}
+    public bool AutoHideMini {get;set;}
     public bool SelectionActions { get; set; } = true;
     public bool RemoveFillers { get; set; }
+    /// <summary>Legacy preference retained for file compatibility. Model grammar is review-only.</summary>
+    public bool LocalGrammarEnabled {get;set;}
+    public string LocalGrammarModel {get;set;}="qwen3.5:4b";
+    public int LocalGrammarTimeoutSeconds {get;set;}=10;
+    public bool QuietMode {get;set;}
+    public int TypingWordsPerMinute {get;set;}=40;
+    public Dictionary<string,string> ApplicationCategories {get;set;}=new(StringComparer.OrdinalIgnoreCase);
     public bool AppAwareFormatting { get; set; } = true;
     public int HistoryRetentionDays { get; set; } = 30;
     public List<VocabularyCorrection> VocabularyCorrections {get;set;} = [];
@@ -91,6 +112,9 @@ public sealed class AppSettings
     public ProcessingDevice ProcessingDevice { get; set; } = ProcessingDevice.Automatic;
     /// <summary>Whisper recognition threads. Zero selects a safe automatic value.</summary>
     public int CpuThreads { get; set; }
+    public int ParakeetThreads {get;set;}=4;
+    public int QuietParakeetThreads {get;set;}=2;
+    public int SpokenActionTimeoutSeconds {get;set;}=30;
     /// <summary>Push-to-talk recordings shorter than this are discarded. Zero disables the guard.</summary>
     public int MinHoldMs { get; set; }
     public string? MicrophoneId { get; set; }
@@ -109,12 +133,17 @@ public sealed class AppSettings
     // always available. People can turn this off in General settings.
     public bool LaunchAtLogin { get; set; } = true;
     public bool AutomaticUpdates { get; set; } = true;
+    public bool GithubUpdateChecks {get;set;}
+    public string ReleaseChannel {get;set;}="development";
     public bool DebugLogging { get; set; }
     public double OverlayLeft { get; set; } = -1;
     public double OverlayTop { get; set; } = -1;
     public int? OverlayPixelLeft {get;set;}
     public int? OverlayPixelTop {get;set;}
     public List<string> CustomWords { get; set; } = ["SonaBar", "SilasNet"];
+    public List<VocabularyImport> VocabularyImports {get;set;}=[];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IEnumerable<string> PreferredSpellings=>CustomWords.Except(VocabularyImports.SelectMany(x=>x.HintWords),StringComparer.OrdinalIgnoreCase);
     public List<Snippet> Snippets { get; set; } = [];
     public List<ApplicationProfile> Profiles { get; set; } = [];
     public ApplicationProfile ProfileFor(string executable)
@@ -141,17 +170,26 @@ public sealed class AppSettings
     public void Validate()
     {
         if (Language is null||!Languages.All.ContainsKey(Language)) throw new InvalidDataException("Choose a supported language.");
+        VocabularyImports??=[];
+        VocabularyImports=VocabularyImports.Where(x=>x is not null&&x.AddedWords is not null&&x.HintWords is not null&&!string.IsNullOrWhiteSpace(x.Id)&&!string.IsNullOrWhiteSpace(x.PackId)).ToList();
         if(PlainHotkey is null||EditHotkey is null||CustomWords is null||VocabularyCorrections is null||Snippets is null||Profiles is null)throw new InvalidDataException("Settings contain missing values.");
         if(!Enum.IsDefined(Clipboard)||!Enum.IsDefined(ProcessingDevice)||Theme is not ("System" or "Light" or "Dark"))throw new InvalidDataException("Invalid app preferences.");
         // Keep hand-edited files safe instead of rejecting them for a value the UI can clamp.
         CpuThreads = Math.Clamp(CpuThreads, 0, Math.Max(1, Environment.ProcessorCount));
+        ParakeetThreads=Math.Clamp(ParakeetThreads,1,Math.Min(8,Environment.ProcessorCount));
+        QuietParakeetThreads=Math.Clamp(QuietParakeetThreads,1,Math.Min(2,ParakeetThreads));
+        SpokenActionTimeoutSeconds=Math.Clamp(SpokenActionTimeoutSeconds,5,60);
         MinHoldMs = Math.Clamp(MinHoldMs, 0, 2000);
+        LocalGrammarTimeoutSeconds=Math.Clamp(LocalGrammarTimeoutSeconds,1,30);
+        TypingWordsPerMinute=Math.Clamp(TypingWordsPerMinute,10,300);
+        ApplicationCategories=(ApplicationCategories??[]).Where(x=>x.Key.Length is >0 and <=128&&InsightsMetrics.Categories.Contains(x.Value)).Take(512).GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.Last().Value,StringComparer.OrdinalIgnoreCase);
+        if(string.IsNullOrWhiteSpace(LocalGrammarModel)||LocalGrammarModel.Length>120)LocalGrammarModel="qwen3.5:4b";
         if(Sounds is not ("Off" or "Minimal" or "Standard"))Sounds="Off";
         if(!double.IsFinite(OverlayLeft)||!double.IsFinite(OverlayTop))throw new InvalidDataException("Invalid overlay position.");
         if(!Enum.IsDefined(Quality)||!Enum.IsDefined(OutputCasing))throw new InvalidDataException("Invalid transcription preferences.");
         if(HistoryRetentionDays is <0 or >3650)throw new InvalidDataException("Choose a history retention period between 0 and 3650 days.");
         if (new[] { PlainHotkey, EditHotkey }.Distinct().Count() != 2) throw new InvalidDataException("Each action needs a different shortcut.");
-        if (new[] { PlainHotkey, EditHotkey }.Any(h => h.Modifiers == 0 || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
+        if (new[] { PlainHotkey, EditHotkey }.Any(h => (h.Modifiers == 0 && h.Key != 20) || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
     }
 }
 public sealed record ApplicationProfile(string Executable, InsertionStrategy Strategy, bool PressEnter, string Instruction);
@@ -162,8 +200,14 @@ public sealed record TranscriptionResult(string Text, string Language, TimeSpan 
 public sealed record TranscriptionEngineCapabilities(bool SupportsStreaming, bool SupportsBatch, bool SupportsCancellation, IReadOnlyCollection<string> Languages, string Runtime);
 public sealed record HistoryEntry(long Id, DateTimeOffset Timestamp, string Original, string Enhanced, double Duration, string Language, string Application, string Model)
 {
+    /// <summary>Confirmed dictation only. Entire start-to-verified-insertion interval, including overlapping processing once.</summary>
+    public double? ElapsedSeconds {get;init;}
+    public double? ProcessingSeconds {get;init;}
+    public double? RecognitionSeconds {get;init;}
+    public double? InsertionSeconds {get;init;}
+    public string? DeliveryId {get;init;}
     public string Text => string.IsNullOrWhiteSpace(Enhanced) ? Original : Enhanced;
-    public int WordCount => Regex.Matches(Text, @"\S+").Count;
+    public int WordCount => InsightsMetrics.WordCount(Text);
     public override string ToString() => $"{Timestamp.LocalDateTime:g}  ·  {Application}\n{Text}";
 }
 public sealed record ModelFile(string Path, string Url, string Sha256, long Bytes);

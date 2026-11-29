@@ -18,6 +18,7 @@ public sealed partial class MainWindow : ThemedWindow
     private readonly ComboBox pageChoice = new();
     private Grid? navRow;
     private Grid? pageHeader;
+    private Button? pageSettingsSave;
     private Button? footerSave;
     private Button? footerAction;
     private Button? recordButton;
@@ -41,12 +42,12 @@ public sealed partial class MainWindow : ThemedWindow
     private Button? homeCopy;
     private Button? homePrimary;
     private bool selectingPage;
-    // One compact shell owns every destination. The selector is the only navigation
-    // chrome, so the old 1080x780 workspace cannot reappear by accident.
+    // Shared destination names preserve existing links and tray actions.
     private static readonly (string Label,string Key)[] PageCatalog =
     [
         ("Home","Overview"),
         ("General","General"),
+        ("SonaBar Mini","Mini"),
         ("Dictation","Dictation"),
         ("Writing","Writing"),
         ("Models","Models"),
@@ -69,34 +70,42 @@ public sealed partial class MainWindow : ThemedWindow
     public MainWindow(AppController controller)
     {
         c = controller; Title = "SonaBar";
-        // The compact shell is the only product window. It never grows into the old
-        // multi-page workspace, and all tools are reached through the page selector.
+        // Keep native resizing and caption actions for the desktop workspace.
         var workArea = SystemParameters.WorkArea;
-        Width = Math.Min(430, workArea.Width - 24);
-        Height = Math.Max(520, Math.Min(660, workArea.Height - 32));
-        MinWidth = Math.Min(380, Width);
+        Width = Math.Min(1080, workArea.Width - 24);
+        Height = Math.Max(600, Math.Min(780, workArea.Height - 32));
+        MinWidth = Math.Min(760, Width);
         MinHeight = Math.Min(520, Height);
-        UseCompactChrome();
+        UseNativeChrome();
         DataContext = c;
         var layout = new Grid();
-        layout.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,"Surface");
+        layout.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty,"WindowBackground");
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition());
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.Children.Add(BuildCompactHeader());
-        var content = new Grid { Margin = new Thickness(20,0,20,0) };
+        layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(48)});
+        layout.ColumnDefinitions.Add(new ColumnDefinition());
+        var rail=BuildNavigationRail();Grid.SetRowSpan(rail,3);layout.Children.Add(rail);
+        var content = new Grid { Margin = new Thickness(20,20,20,0) };
         content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         content.RowDefinitions.Add(new RowDefinition());
         pageHeader = new Grid { HorizontalAlignment=HorizontalAlignment.Stretch };
-        heading.Margin=new Thickness(0,0,0,2); heading.FontWeight=FontWeights.SemiBold;
+        heading.FontSize=20;heading.Margin=new Thickness(0,0,0,12); heading.FontWeight=FontWeights.SemiBold;
         subtitle.Margin=new Thickness(0,0,0,10);
+        pageHeader.ColumnDefinitions.Add(new ColumnDefinition());
+        pageHeader.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         pageHeader.Children.Add(Ui.Stack(heading,subtitle));
+        pageSettingsSave=Ui.Button("Save settings",()=>{if(currentPage=="Mini")c.SaveDesktopPreferences();else c.SaveSettings();c.Inform("Settings saved");});
+        pageSettingsSave.VerticalAlignment=VerticalAlignment.Top;
+        Grid.SetColumn(pageSettingsSave,1);pageHeader.Children.Add(pageSettingsSave);
         content.Children.Add(pageHeader);
         page.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        page.Focusable=false; page.IsTabStop=false;
+        page.Focusable=false; page.IsTabStop=false;page.VerticalContentAlignment=VerticalAlignment.Stretch;
         pageScroll.Content=page; pageScroll.Margin=new Thickness(0,2,0,10); pageScroll.HorizontalAlignment=HorizontalAlignment.Stretch; pageScroll.HorizontalContentAlignment=HorizontalAlignment.Stretch; Grid.SetRow(pageScroll,1); content.Children.Add(pageScroll);
-        Grid.SetRow(content,1); layout.Children.Add(content);
-        var footer = BuildFooter(); Grid.SetRow(footer,2); layout.Children.Add(footer);
+        var surface=new Border{CornerRadius=new CornerRadius(20,20,0,0),Child=content,Margin=new Thickness(0,8,8,0)};
+        surface.SetResourceReference(Border.BackgroundProperty,"Surface");
+        Grid.SetRow(surface,1);Grid.SetColumn(surface,1);layout.Children.Add(surface);
+        var footer = BuildEngineFooter(); Grid.SetRow(footer,2);Grid.SetColumn(footer,1); layout.Children.Add(footer);
         Content=layout;
         Closing += (_,e) => { e.Cancel=true; Hide(); };
         AllowDrop = true; Drop += async (_,e) => { if(e.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] files) { Navigate("Files"); await ProcessFilesAsync(files); } };
@@ -265,7 +274,7 @@ public sealed partial class MainWindow : ThemedWindow
         border.SetResourceReference(Border.BorderBrushProperty,"Line");
         return border;
     }
-    private static bool IsSettingsPage(string name) => name is "General" or "Dictation" or "Writing" or "Audio" or "Shortcuts" or "Privacy" or "Advanced" or "Debug" or "Languages";
+    private static bool IsSettingsPage(string name) => name is "Mini" or "General" or "Dictation" or "Writing" or "Audio" or "Shortcuts" or "Privacy" or "Advanced" or "Debug" or "Languages";
     private void DictationAction()
     {
         if(c.Machine.State==OperationState.Recording)c.ToggleDictation();
@@ -278,7 +287,7 @@ public sealed partial class MainWindow : ThemedWindow
     }
     private void MachineChanged(OperationState state)
     {
-        Dispatcher.BeginInvoke(()=>{UpdateFooter();UpdateWaveformState();});
+        Dispatcher.BeginInvoke(()=>{UpdateFooter();UpdateWaveformState();if(state==OperationState.Idle && currentPage is "Overview" or "Statistics")Navigate(currentPage);});
     }
     private void AudioLevel(float level) => Dispatcher.BeginInvoke(()=>footerWave?.Add(level));
     private void UpdateWaveformState()
@@ -295,6 +304,8 @@ public sealed partial class MainWindow : ThemedWindow
     }
     private void UpdateFooter()
     {
+        if(engineStatus is not null)engineStatus.Text=c.PresenceLabel;
+        if(engineModel is not null)engineModel.Text=c.SpeechModelName;
         if(footerStatus is null||footerAction is null||footerDetail is null||footerSave is null||footerWave is null)return;
         var state=c.Machine.State; var recording=state==OperationState.Recording; var busy=c.Busy;
         footerStatus.Text=c.PresenceLabel;
@@ -314,6 +325,9 @@ public sealed partial class MainWindow : ThemedWindow
     public void Navigate(string name)
     {
         currentPage=name;
+        if(pageSettingsSave is not null)pageSettingsSave.Visibility=IsSettingsPage(name)?Visibility.Visible:Visibility.Collapsed;
+        foreach(var (key,button) in railButtons)
+        {button.SetResourceReference(Control.BackgroundProperty,(key==name||(key=="General"&&InSettingsWorkspace(name)))?"SurfaceSelected":"WindowBackground");}
         var label=PageLabelFor(name);
         if(pageChoice.SelectedItem is not string selected||selected!=label)
         {
@@ -322,16 +336,19 @@ public sealed partial class MainWindow : ThemedWindow
             selectingPage=false;
         }
         if(navRow is not null)navRow.Visibility=name=="Welcome"?Visibility.Collapsed:Visibility.Visible;
-        heading.Text=name switch { "Overview"=>"SonaBar","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
+        heading.Text=name switch { "Overview"=>"SonaBar","Mini"=>"SonaBar Mini","Statistics"=>"Insights","Meetings"=>"Notetaker","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
         // Home and onboarding carry their own headline; a second title above them only
         // repeats the message and pushes the actual content down.
         var showHeader = name is not ("Welcome" or "Overview");
         if(pageHeader is not null)pageHeader.Visibility=showHeader?Visibility.Visible:Visibility.Collapsed;
+        subtitle.Visibility=name=="Statistics"?Visibility.Collapsed:Visibility.Visible;
         subtitle.Text=name switch
         {
             "Welcome"=>"A private Windows dictation app.",
             "Overview"=>"Private, offline speech to text. Your words stay on this PC.",
             "General"=>"Appearance, startup and shortcuts.",
+            "Mini"=>"A quiet companion for local dictation.",
+            "Vibe Coding"=>"Private workspace vocabulary, on your terms.",
             "Dictation"=>"Make speech recognition work your way.",
             "Writing"=>"Local rewriting, translation and selected-text actions.",
             "Models"=>"Manage the local engines behind your workflow.",
@@ -349,13 +366,18 @@ public sealed partial class MainWindow : ThemedWindow
             "About"=>"Independent Windows dictation by SilasNet.",
             "Help"=>"Quick start, delivery help and privacy in one place.",
             "Files"=>"Turn recordings into searchable text.",
-            "Meetings"=>"Capture conversations and keep the important parts.",
+            "Meetings"=>"Your conversations and notes, kept local.",
+            "Connectors"=>"Optional connections. Your voice stays local.",
+            "Updates"=>"Official releases, with explicit control over downloads.",
+            "MCP"=>"Optional read-only access for trusted local clients.",
             _=>"Set up your private writing workspace."
         };
-        page.Content = name switch
+        UIElement destination = name switch
         {
-            "Welcome" => Welcome(), "Overview" => Overview(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => Statistics(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "Connectors"=>ConnectorsPage(), "Updates"=>UpdateCenter(), "MCP"=>McpSettings(), "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
+        pageScroll.VerticalScrollBarVisibility=(InSettingsWorkspace(name)||name=="Meetings")?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;
         pageScroll.ScrollToTop();
         UpdateFooter();
     }
@@ -535,26 +557,11 @@ public sealed partial class MainWindow : ThemedWindow
     {
         var appearance=Ui.Choice(new[]{"System","Light","Dark"},c.Settings.Theme,x=> { c.Settings.Theme=x; Theme.Apply(x); });
         var startup=Ui.Check("",c.Settings.LaunchAtLogin,x=>c.Settings.LaunchAtLogin=x);
-        var updates=Ui.Check("",c.Settings.AutomaticUpdates,x=>c.Settings.AutomaticUpdates=x);
-        Button Destination(string title,string detail,string pageName)
-        {
-            var button=Ui.Button("",()=>Navigate(pageName));button.Content=Ui.Stack(Ui.Text(title+"  ›",15),Ui.Text(detail,12,true));button.HorizontalContentAlignment=HorizontalAlignment.Left;button.HorizontalAlignment=HorizontalAlignment.Stretch;button.MinWidth=220;button.MinHeight=78;button.Margin=new Thickness(0,0,10,10);return button;
-        }
-        var shortcuts=new System.Windows.Controls.Primitives.UniformGrid{Columns=1,Margin=new Thickness(0,2,0,4)};
-        foreach(var item in new[]
-        {
-            ("Dictation","Language, formatting and voice controls.","Dictation"),
-            ("Audio & feedback","Microphone, feedback sounds and ducking.","Audio"),
-            ("Shortcuts","Global keys and push-to-talk.","Shortcuts"),
-            ("Models","Speech and writing engines.","Models"),
-            ("Writing","Local rewrite and translation.","Writing"),
-            ("Custom words","Names and recurring corrections.","Custom Words"),
-            ("Snippets","Reusable text for spoken or typed phrases.","Snippets"),
-            ("Applications","Insertion behavior for each app.","Applications"),
-            ("Privacy","History and local data controls.","Privacy"),
-            ("Advanced","Processing, hardware and diagnostics.","Advanced")
-        })shortcuts.Children.Add(Destination(item.Item1,item.Item2,item.Item3));
-        return Ui.Stack(Ui.Card(Ui.Text("Appearance & startup",18),Ui.SettingRow("Appearance","Match Windows or choose a fixed theme.",appearance),Ui.SettingRow("Start with Windows","Keep SonaBar available from the system tray.",startup),Ui.SettingRow("Automatic updates","Download verified releases quietly and install them when SonaBar closes.",updates)),Ui.Text("TOOLS & SETTINGS",11,true),shortcuts,Ui.Row(Ui.Button("About SonaBar",()=>Navigate("About")),Ui.Button("Help",()=>Navigate("Help"))));
+        var updates=Ui.Check("",c.Settings.GithubUpdateChecks,x=>{c.Settings.GithubUpdateChecks=x;c.SaveDesktopPreferences();});
+        return Ui.Stack(Ui.Card(Ui.Text("Appearance & startup",18),Ui.SettingRow("Appearance","Follow Windows or choose a theme.",appearance),
+            Ui.SettingRow("Keep window on top","For this window session.",Ui.Check("",Topmost,x=>Topmost=x)),
+            Ui.SettingRow("Start with Windows","Keep SonaBar available from the tray.",startup),
+            Ui.SettingRow("Automatic update checks","Optional GitHub release discovery. Never downloads or installs automatically.",updates),Ui.Button("Update Center",()=>Navigate("Updates"))));
     }
     private List<LanguageChoice> LanguageChoices()
     {
@@ -568,26 +575,42 @@ public sealed partial class MainWindow : ThemedWindow
         var quality=Ui.Choice(Enum.GetValues<SpeechQuality>(),c.Settings.Quality,x=>{c.Settings.Quality=x;c.Settings.UseCustomSpeechModel=false;c.Settings.AutoQuality=false;});
         var languages=LanguageChoices();
         var status=Ui.Text(c.ModelPreparation,12,true);status.SetBinding(TextBlock.TextProperty,new Binding(nameof(AppController.ModelPreparation)));
-        var language=Ui.Choice(languages,languages.FirstOrDefault(x=>x.Code==c.Settings.Language)??languages[0],x=>c.Settings.Language=x.Code);
+        var language=Ui.Choice(languages,languages.FirstOrDefault(x=>x.Code==(c.SpeechSupportsLanguageSelection?c.Settings.Language:"auto"))??languages[0],x=>c.Settings.Language=x.Code);
+        language.IsEnabled=c.SpeechSupportsLanguageSelection;
         var smartFormatting=Ui.Check("",c.Settings.AutomaticPunctuation&&c.Settings.CorrectObviousMistakes,x=>{c.Settings.AutomaticPunctuation=x;c.Settings.CorrectObviousMistakes=x;});
         var fillers=Ui.Check("",c.Settings.RemoveFillers,x=>c.Settings.RemoveFillers=x);
+        var spokenPunctuation=Ui.Check("",c.Settings.SpokenPunctuation,x=>c.Settings.SpokenPunctuation=x);
         var appContext=Ui.Check("",c.Settings.AppAwareFormatting,x=>c.Settings.AppAwareFormatting=x);
         var spoken=Ui.Check("",c.Settings.SpokenInstructions,x=>c.Settings.SpokenInstructions=x);
         var output=Ui.Choice(Enum.GetValues<OutputCasing>(),c.Settings.OutputCasing,x=>c.Settings.OutputCasing=x);
         var push=Ui.Check("",c.Settings.PushToTalk,x=>c.Settings.PushToTalk=x);
-        var quick=Ui.Check("",c.Settings.ShowQuickActions,x=>c.Settings.ShowQuickActions=x);
+        var confirmation=Ui.Check("",c.Settings.ShowSuccessConfirmation,x=>c.Settings.ShowSuccessConfirmation=x);
         var selection=Ui.Check("",c.Settings.SelectionActions,x=>c.Settings.SelectionActions=x);
         var clipboard=Ui.Choice(Enum.GetValues<ClipboardMode>(),c.Settings.Clipboard,x=>c.Settings.Clipboard=x);
         var automatic=Ui.Check("",c.Settings.AutoQuality,x=>{c.Settings.AutoQuality=x;if(x)c.ApplyRecommendedQuality();Navigate("Dictation");});
         var recommendation=Ui.Text(HardwareRecommendations.Explain(c.Hardware),13,true);
         var commands=Ui.Stack(SpokenActions.Examples.Select(example=>Ui.Text("„"+example.Spoken+"“  →  "+example.Effect,13,true)).ToArray());
-        return Ui.Stack(Ui.Card(Ui.Text("Transcription",16),Ui.SettingRow("Quality","Balanced is recommended for everyday speech.",quality),Ui.SettingRow("Automatic profile","Let SonaBar pick the profile that fits this computer.",automatic),recommendation,Ui.Row(Ui.AsyncButton("Prepare selected quality",async()=>{c.SaveSettings();await c.PrepareQualityAsync();},true),status),Ui.SettingRow("Language","Automatic keeps mixed German and English natural.",language)),Ui.Card(Ui.Text("Smart formatting",16),Ui.SettingRow("Writing cleanup","Corrects punctuation, obvious speech errors and self-corrections without rewriting your message.",smartFormatting),Ui.SettingRow("Remove hesitation fillers","Remove only unambiguous filler words.",fillers),Ui.SettingRow("App-aware formatting","Use a restrained writing hint for the active app.",appContext),Ui.SettingRow("Spoken actions","Recognize final translation, formatting and prompt commands.",spoken),Ui.SettingRow("Output",null,output),Ui.Row(Ui.Button("Prepare writing assistant",()=>Navigate("Models")))),Ui.Card(Ui.Text("Spoken commands",16),Ui.Text("Say the command after your dictation. SonaBar separates it from your words and keeps the rest of your text unchanged.",13,true),commands,Ui.Text("Casing commands run instantly without the writing model. Translation, summaries and rewrites need the local writing model in Models.",13,true)),Ui.Card(Ui.Text("Recording & insertion",16),Ui.SettingRow("Push to talk","Hold to record and release to finish.",push),Ui.SettingRow("Quick actions","Show concise text actions after delivery.",quick),Ui.SettingRow("Edit selected text","Open actions for a safely readable selection.",selection),Ui.SettingRow("Clipboard",null,clipboard)));
+        return Ui.Stack(Ui.Card(Ui.Text("Transcription",16),Ui.SettingRow("Quality","Balanced is recommended for everyday speech.",quality),Ui.SettingRow("Automatic profile","Let SonaBar pick the profile that fits this computer.",automatic),recommendation,Ui.Row(Ui.AsyncButton("Prepare selected quality",async()=>{c.SaveSettings();await c.PrepareQualityAsync();},true),status),Ui.SettingRow("Language",c.SpeechLanguageSummary,language)),Ui.Card(Ui.Text("Smart formatting",16),Ui.SettingRow("Writing cleanup","Sentence punctuation, approved dictionary spelling and explicit self-corrections. Full grammar correction is not included.",smartFormatting),Ui.SettingRow("Spoken German punctuation","Interpret Punkt, Komma, Fragezeichen and Ausrufezeichen as commands. Optional. Leave off when discussing punctuation.",spokenPunctuation),Ui.SettingRow("Remove hesitation fillers","Remove only unambiguous filler words.",fillers),Ui.SettingRow("App-aware formatting","Use a restrained writing hint for the active app.",appContext),Ui.SettingRow("Spoken actions","Append an action to the text in the same recording. Only explicit transformations use a writing model.",spoken),Ui.SettingRow("Spoken action timeout","Local Ollama model: "+c.Settings.LocalGrammarModel+". Original content is kept on timeout.",Ui.Choice(new[]{5,10,15,20,30,45,60},c.Settings.SpokenActionTimeoutSeconds,x=>c.Settings.SpokenActionTimeoutSeconds=x)),Ui.SettingRow("Output",null,output),Ui.Row(Ui.Button("Prepare writing assistant",()=>Navigate("Models")))),Ui.Card(Ui.Text("Spoken commands",16),Ui.Text("Say the command after your dictation. SonaBar separates it from your words and keeps the rest of your text unchanged.",13,true),commands,Ui.Text("Casing commands run instantly without the writing model. Translation and rewrites use an installed writing model: native Models, or the configured local Ollama model. Fillers and casing need no model.",13,true)),Ui.Card(Ui.Text("Recording & insertion",16),Ui.SettingRow("Push to talk","Hold to record and release to finish.",push),Ui.SettingRow("Pill confirmation","Optional brief pulse after insertion. Off by default. Errors remain visible.",confirmation),Ui.SettingRow("Edit selected text","Open actions for a safely readable selection.",selection),Ui.SettingRow("Clipboard",null,clipboard)));
     }
-    private UIElement WritingTools() => Ui.Stack(Ui.Card(Ui.Text("Writing tools, when you ask for them.",22),Ui.Text("SonaBar uses its local writing model only for translation, rewrites, prompt creation and selected-text actions. Everyday dictation stays fast and direct.",14,true),Ui.Check("Keep writing model loaded between uses",c.Settings.KeepEnhancementLoaded,x=>c.Settings.KeepEnhancementLoaded=x),Ui.Row(Ui.Button("Download writing model",()=>Navigate("Models")),Ui.Button("Try the writing assistant",()=>new RewriteWindow(c, "").ShowDialog()))));
+    private UIElement WritingTools()
+    {
+        var model=Ui.Input(c.Settings.LocalGrammarModel);model.Width=200;model.TextChanged+=(_,_)=>c.Settings.LocalGrammarModel=model.Text.Trim();
+        return Ui.Stack(Ui.Card(Ui.Text("Local grammar review",20),
+            Ui.Text("Uses an already installed local Ollama model. Model loading can add several seconds and use GPU memory. Nothing is downloaded or started automatically.",13,true),
+            Ui.SettingRow("Model","Enter an installed local model name.",model),
+            Ui.SettingRow("Timeout","Keep the original text if local correction takes too long.",Ui.Choice(new[]{5,10,20,30},c.Settings.LocalGrammarTimeoutSeconds,x=>c.Settings.LocalGrammarTimeoutSeconds=x)),
+            Ui.Text("Ordinary dictation uses lightweight local rules. Ollama runs only when you explicitly request a review; it never adds latency to ordinary dictation.",13,true),
+            Ui.Row(Ui.Button("Review grammar and spelling…",()=>new GrammarPreviewWindow(c){Owner=this}.ShowDialog()),Ui.Button("Compare last recognition…",()=>new RecognitionComparisonWindow(c){Owner=this}.ShowDialog()))),
+            Ui.Card(Ui.Text("Writing tools, when you ask for them.",20),Ui.Text("Translation, rewrites and selected-text actions use the existing local writing assistant.",13,true),
+            Ui.Check("Keep writing model loaded between uses",c.Settings.KeepEnhancementLoaded,x=>c.Settings.KeepEnhancementLoaded=x),
+            Ui.Row(Ui.Button("Writing models",()=>Navigate("Models")),Ui.Button("Try the writing assistant",()=>new RewriteWindow(c, "").ShowDialog()))));
+    }
     private UIElement LanguagePage()
     {
         var languages = LanguageChoices();
-        return Ui.Stack(Ui.Card(Ui.Text("Speak your language",22),Ui.Text("Automatic detects the language when the selected speech model supports it. The list follows the engine in Models.",14,true),Ui.Choice(languages,languages.FirstOrDefault(x=>x.Code==c.Settings.Language)??languages[0],x=>c.Settings.Language=x.Code)));
+        var choice=Ui.Choice(languages,languages.FirstOrDefault(x=>x.Code==(c.SpeechSupportsLanguageSelection?c.Settings.Language:"auto"))??languages[0],x=>c.Settings.Language=x.Code);
+        choice.IsEnabled=c.SpeechSupportsLanguageSelection;
+        return Ui.Stack(Ui.Card(Ui.Text("Speak your language",22),Ui.Text(c.SpeechLanguageSummary,14,true),choice));
     }
     private sealed record LanguageChoice(string Code,string Name) { public override string ToString()=>Name; }
     private UIElement AudioPage()
@@ -628,7 +651,7 @@ public sealed partial class MainWindow : ThemedWindow
         var words=Ui.Input(string.Join(Environment.NewLine,c.Settings.CustomWords),true); words.MinHeight=240;
         var mappings=new ListBox{ItemsSource=c.Settings.VocabularyCorrections.Select(x=>$"{x.Heard}  →  {x.Intended}").ToList(),Height=120};
         var heard=Ui.Input();var intended=Ui.Input();
-        return Ui.Stack(Ui.Card(Ui.Text("Names worth getting right",22),Ui.Text("One name, brand, gaming term or abbreviation per line. Whisper and local writing use these. Parakeet TDT currently ignores word boosting; no accuracy gain is claimed.",14,true),words,Ui.Row(Ui.Button("Import…",()=> { var d=new Microsoft.Win32.OpenFileDialog { Filter="Text files|*.txt" }; if(d.ShowDialog()==true) words.Text=File.ReadAllText(d.FileName); }),Ui.Button("Export…",()=> { var d=new Microsoft.Win32.SaveFileDialog { Filter="Text files|*.txt",FileName="SonaBar-custom-words.txt" }; if(d.ShowDialog()==true)File.WriteAllText(d.FileName,words.Text); }),Ui.Button("Save words",()=> { c.Settings.CustomWords=words.Text.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToList(); c.SaveSettings(); c.Inform("Custom words saved"); },true))),Ui.Card(Ui.Text("Teach a recurring correction",20),Ui.Text("Only corrections you explicitly add are saved. Complete words and phrases are matched; other words stay unchanged.",13,true),mappings,Ui.Text("Often recognized as",12,true),heard,Ui.Text("What I actually mean",12,true),intended,Ui.Row(Ui.Button("Add correction",()=>{if(string.IsNullOrWhiteSpace(heard.Text)||string.IsNullOrWhiteSpace(intended.Text))throw new InvalidOperationException("Enter both the heard and intended word.");c.Settings.VocabularyCorrections.Add(new(heard.Text.Trim(),intended.Text.Trim()));if(!c.Settings.CustomWords.Contains(intended.Text.Trim()))c.Settings.CustomWords.Add(intended.Text.Trim());c.SaveSettings();Navigate("Custom Words");},true),Ui.Button("Remove selected",()=>{if(mappings.SelectedIndex>=0){c.Settings.VocabularyCorrections.RemoveAt(mappings.SelectedIndex);c.SaveSettings();Navigate("Custom Words");}}))));
+        return Ui.Stack(Ui.Card(Ui.Text("Names worth getting right",22),Ui.Text("One name, brand, gaming term or abbreviation per line. Whisper and local writing use these. Parakeet TDT currently ignores word boosting; no accuracy gain is claimed.",14,true),words,Ui.Row(Ui.Button("Vocabulary packs…",()=>{if(!words.Text.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).SequenceEqual(c.Settings.CustomWords))throw new InvalidOperationException("Save your personal word edits before opening packs.");new VocabularyPackWindow(c){Owner=this}.ShowDialog();Navigate("Custom Words");}),Ui.Button("Import…",()=> { var d=new Microsoft.Win32.OpenFileDialog { Filter="Text files|*.txt" }; if(d.ShowDialog()==true) words.Text=string.Join(Environment.NewLine,VocabularyPacks.Merge(words.Text.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries),File.ReadAllLines(d.FileName))); }),Ui.Button("Export…",()=> { var d=new Microsoft.Win32.SaveFileDialog { Filter="Text files|*.txt",FileName="SonaBar-custom-words.txt" }; if(d.ShowDialog()==true)File.WriteAllText(d.FileName,words.Text); }),Ui.Button("Save words",()=> { c.Settings.CustomWords=words.Text.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).Distinct().ToList(); c.Settings.VocabularyImports.Clear(); c.SaveSettings(); c.Inform("Custom words saved"); },true))),Ui.Card(Ui.Text("Teach a recurring correction",20),Ui.Text("Only corrections you explicitly add are saved. Complete words and phrases are matched; other words stay unchanged.",13,true),mappings,Ui.Text("Often recognized as",12,true),heard,Ui.Text("What I actually mean",12,true),intended,Ui.Row(Ui.Button("Add correction",()=>{if(string.IsNullOrWhiteSpace(heard.Text)||string.IsNullOrWhiteSpace(intended.Text))throw new InvalidOperationException("Enter both the heard and intended word.");c.Settings.VocabularyCorrections.Add(new(heard.Text.Trim(),intended.Text.Trim()));if(!c.Settings.CustomWords.Contains(intended.Text.Trim()))c.Settings.CustomWords.Add(intended.Text.Trim());c.SaveSettings();Navigate("Custom Words");},true),Ui.Button("Remove selected",()=>{if(mappings.SelectedIndex>=0){c.Settings.VocabularyCorrections.RemoveAt(mappings.SelectedIndex);c.SaveSettings();Navigate("Custom Words");}}))));
     }
     private UIElement Snippets()
     {
@@ -657,7 +680,7 @@ public sealed partial class MainWindow : ThemedWindow
         var copy=Ui.Button("Copy",()=> {if(list.SelectedItem is HistoryEntry h)c.Clipboard.SetText(h.Text);});
         var reuse=Ui.Button("Reuse",()=> {if(list.SelectedItem is HistoryEntry h){c.SetResult(h.Text);Navigate("Overview");}});
         var delete=Ui.Button("Delete",()=> {if(list.SelectedItem is HistoryEntry h&&Confirm("Delete this history entry?")){c.History.Delete(h.Id);Refresh();}});
-        var clear=Ui.Button("Clear history",()=> {if(Confirm("Permanently delete all transcription history? Lifetime statistics will remain.")){c.History.ClearHistory();Refresh();}});
+        var clear=Ui.Button("Clear history",()=> {if(Confirm("Permanently delete all transcription history? Lifetime statistics will remain.")){deletedHistoryUndo=null;c.History.ClearHistory();Refresh();}});
         void UpdateActions() { var has=list.SelectedItem is HistoryEntry; copy.IsEnabled=reuse.IsEnabled=delete.IsEnabled=has; clear.IsEnabled=list.Items.Count>0; }
         void Refresh()
         {
@@ -683,23 +706,27 @@ public sealed partial class MainWindow : ThemedWindow
         string Breakdown(IEnumerable<string> lines) => string.Join("\n",lines) is { Length:>0 } text ? text : "No data yet.";
         return Ui.Stack(summary,Ui.Card(Ui.Text("Languages",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Language).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Words):N0} words"))),Ui.Text("Applications",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Application).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Dictations):N0} dictations"))),Ui.Text("Models",18),Ui.Text(Breakdown(rows.GroupBy(x=>x.Model).Select(g=>$"{g.Key}   ·   {g.Sum(x=>x.Dictations):N0} dictations"))),Ui.Text("These totals stay on this PC and never include transcript text.",12,true)),Ui.Button("Reset lifetime statistics",()=> {if(Confirm("Permanently reset lifetime statistics?")){c.History.ResetStatistics();Navigate("Statistics");}}));
     }
-    private UIElement Privacy()=>Ui.Stack(Ui.Card(Ui.Text("Private by design",22),Ui.Text("No telemetry. No accounts. No uploaded recordings. Speech and writing models run locally. Internet is used only when you download models.",14,true),Ui.Check("Store transcription history on this computer",c.Settings.StoreHistory,x=>c.Settings.StoreHistory=x),Ui.Text("Keep transcript history for",13,true),Ui.Choice(new[]{0,7,30,90,365},c.Settings.HistoryRetentionDays,x=>c.Settings.HistoryRetentionDays=x),Ui.Text("0 means keep it until you clear it. New SonaBar installations keep history off by default. Turning history off prevents new transcript storage. Existing history remains until you clear it. Lifetime totals contain counts, languages, model names and application names; reset them in Statistics.",13,true),Ui.Button("Clear all history",()=> {if(Confirm("Permanently delete all saved history?"))c.History.ClearHistory();}),Ui.Button("Open local data folder",()=>Process.Start(new ProcessStartInfo(Brand.DataRoot){UseShellExecute=true}))));
+    private UIElement Privacy()=>Ui.Stack(Ui.Card(Ui.Text("Private by design",22),Ui.Text("No telemetry. No accounts. No uploaded recordings. Speech and writing models run locally. Internet is used only when you download models.",14,true),Ui.Check("Store transcription history on this computer",c.Settings.StoreHistory,x=>{c.Settings.StoreHistory=x;if(!x)deletedHistoryUndo=null;}),Ui.Text("Keep transcript history for",13,true),Ui.Choice(new[]{0,7,30,90,365},c.Settings.HistoryRetentionDays,x=>c.Settings.HistoryRetentionDays=x),Ui.Text("0 means keep it until you clear it. New SonaBar installations keep history off by default. Turning history off prevents new transcript storage. Existing history remains until you clear it. Lifetime totals contain counts, languages, model names and application names; reset them in Statistics.",13,true),Ui.Button("Clear all history",()=> {if(Confirm("Permanently delete all saved history?")){deletedHistoryUndo=null;c.History.ClearHistory();}}),Ui.Button("Open local data folder",()=>Process.Start(new ProcessStartInfo(Brand.DataRoot){UseShellExecute=true}))));
     private UIElement Advanced()
     {
         var threadLabels = new[] { "Auto" }.Concat(Enumerable.Range(1, Environment.ProcessorCount).Select(value => value == 1 ? "1 thread" : value + " threads")).ToArray();
         var selectedThreads = c.Settings.CpuThreads == 0 ? "Auto" : c.Settings.CpuThreads == 1 ? "1 thread" : c.Settings.CpuThreads + " threads";
         var threadChoice = Ui.Choice(threadLabels,selectedThreads,value=>c.Settings.CpuThreads=value=="Auto"?0:int.Parse(value.Split(' ')[0]));
         threadChoice.IsEnabled = c.SpeechSupportsCpuThreads;
-        threadChoice.ToolTip = c.SpeechSupportsCpuThreads ? "Applied to Whisper recognition on this PC." : "Parakeet and Qwen manage their own CPU threads.";
+        threadChoice.ToolTip = c.SpeechSupportsCpuThreads ? "Applied to Whisper recognition on this PC." : "Use the separate Parakeet controls below. Qwen manages its own threads.";
         return Ui.Stack(
             Ui.Card(Ui.Text("This device",22),Ui.Text(c.DescribeHardware(),13,true),Ui.Text(HardwareRecommendations.AccelerationText(c.Hardware),13,true),Ui.Text(HardwareRecommendations.Explain(c.Hardware),13,true),Ui.Row(Ui.Button("Detect again",()=>{c.RefreshHardware();c.Inform("Hardware details refreshed");Navigate("Advanced");}))),
             Ui.Card(Ui.Text("Performance",22),
                 Ui.Text("Processing device",13,true),
                 Ui.Choice(new[]{"Automatic","CPU","GPU / accelerated"},ProcessingDeviceInfo.Label(c.Settings.ProcessingDevice),value=>c.Settings.ProcessingDevice=ProcessingDeviceInfo.Parse(value)),
+                Ui.SettingRow("Parakeet CPU workers","Normal mode. Applies to the next transcription; four preserves the fast default.",Ui.Choice(Enumerable.Range(1,Math.Min(8,Environment.ProcessorCount)).ToArray(),c.Settings.ParakeetThreads,x=>c.Settings.ParakeetThreads=x)),
+                Ui.SettingRow("Quiet Parakeet workers","Two halves measured CPU load; one reduces it further but is slower. No reduction in active model memory size.",Ui.Choice(new[]{1,2},c.Settings.QuietParakeetThreads,x=>c.Settings.QuietParakeetThreads=x)),
                 Ui.Text("Whisper CPU threads",13,true),
                 threadChoice,
+                Ui.SettingRow("Quiet Mode","Caps Parakeet workers, yields CPU priority and unloads speech after processing. Lower peak CPU use trades longer transcription and cold loading for quieter operation. Whisper uses at most two threads.",Ui.Check("",c.Settings.QuietMode,x=>c.Settings.QuietMode=x)),
+                Ui.AsyncButton("Release speech memory",async()=>{await c.RunExclusiveAsync(token=>Task.Run(()=>c.Speech.UnloadAsync(token)));c.Inform("Speech memory released. The next dictation loads the model again.");}),
                 Ui.Check("Keep speech model loaded between uses",c.Settings.KeepSpeechLoaded,x=>c.Settings.KeepSpeechLoaded=x),
-                Ui.Text("Automatic uses CPU for speech, which is faster for short dictations on many Windows devices. GPU acceleration is optional and falls back to CPU if unavailable. Parakeet and Qwen always run on CPU; their engines manage their own threads. Keeping a model loaded trades memory for faster repeat use.",13,true),
+                Ui.Text("Automatic uses CPU for speech, which is faster for short dictations on many Windows devices. GPU acceleration is optional and falls back to CPU if unavailable. Parakeet and Qwen run on CPU. Parakeet uses the worker limits above. Keeping a model loaded trades memory for faster repeat use.",13,true),
                 Ui.Button("Diagnostics",()=>Navigate("Debug"))));
     }
     private UIElement Debug()
@@ -723,8 +750,8 @@ public sealed partial class MainWindow : ThemedWindow
                     source)),
             Ui.Card(
                 Ui.Text("Updates",20),
-                Ui.Text("When a release feed is configured, SonaBar checks in the background, verifies the downloaded installer with SHA-256 and installs it automatically when you quit. You never need to download an update by hand.",13,true),
-                Ui.Button("Open update settings file",()=>Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"sonabar-update.json")){UseShellExecute=true}))));
+                Ui.Text("Check official GitHub releases manually or opt in to occasional startup checks. Downloads require your confirmation and are never executed automatically. Publisher trust is required before in-app installation can be offered.",13,true),
+                Ui.Button("Open Update Center",()=>Navigate("Updates"))));
     }
     private static bool Confirm(string message)=>MessageBox.Show(message,"SonaBar",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes;
 }

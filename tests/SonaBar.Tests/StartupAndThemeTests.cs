@@ -105,6 +105,14 @@ public sealed class StartupAndThemeTests
     }
 
     [Fact]
+    public void FailedAutomationCallFallsBackAndAllowsTheNextProbe()
+    {
+        using var probe=new AutomationProbe();
+        Assert.Null(probe.TryRun<string>(()=>throw new InvalidOperationException("Unavailable target"),TimeSpan.FromSeconds(5)));
+        Assert.Equal("ready",probe.TryRun(()=>"ready",TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
     public void DarkThemeUsesNeutralSurfacesAndABlueAccent()
     {
         var dark = Palette.Dark;

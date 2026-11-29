@@ -12,19 +12,26 @@ public sealed record SelectedPassage(InsertionTarget Target,string Text);
 public sealed record InsertionReceipt(InsertionTarget Target,string Inserted,string Replaced,TextPatternRange? Range, bool WholeEmptyField);
 public sealed class ClipboardService
 {
+    private DataObject? publishedSnapshot;
+    private uint publishedSequence;
+
     public DataObject Capture()
     {
-        var source = Clipboard.GetDataObject(); var copy = new DataObject();
+        var sequence=Native.GetClipboardSequenceNumber();
+        if(publishedSnapshot is not null && sequence==publishedSequence) return Copy(publishedSnapshot);
+        publishedSnapshot=null;
+        var source=Clipboard.GetDataObject();
+        var copy=Copy(source,true);
+        if(sequence!=Native.GetClipboardSequenceNumber()) throw new InvalidOperationException("The clipboard changed while it was being preserved. Try dictating again.");
+        return copy;
+    }
+    private static DataObject Copy(System.Windows.Forms.IDataObject? source,bool nativeRichText=false)
+    {
+        var copy = new DataObject();
         if (source is null) return copy;
-        if(Clipboard.ContainsImage())
-        {
-            using var bitmap=Clipboard.GetImage();
-            if(bitmap is not null)copy.SetImage(new System.Drawing.Bitmap(bitmap));
-        }
         foreach (var format in source.GetFormats(false))
         {
-            if(format==DataFormats.Bitmap&&copy.ContainsImage())continue;
-            var value = source.GetData(format, false);
+            var value = nativeRichText && format==DataFormats.UnicodeText ? ClipboardPublisher.ReadUnicodeText() : nativeRichText && format==DataFormats.FileDrop ? ClipboardPublisher.ReadFiles() : nativeRichText && format==DataFormats.Bitmap ? ClipboardPublisher.ReadBitmap() : nativeRichText && (format==DataFormats.Html||format==DataFormats.Rtf) ? new MemoryStream(ClipboardPublisher.ReadRichBytes(format)) : source.GetData(format, false);
             if (value is null) continue;
             object clone = value switch
             {
@@ -42,21 +49,22 @@ public sealed class ClipboardService
         return copy;
     }
     public void Restore(DataObject data) => SetDataObject(data);
-    public string Text() => Clipboard.ContainsText() ? Clipboard.GetText() : "";
+    public string Text() => ClipboardPublisher.ReadUnicodeText();
     public uint SetText(string text)
     {
         SetDataObject(new DataObject(DataFormats.UnicodeText,text));
         return Native.GetClipboardSequenceNumber();
     }
     public void RestoreIfUnchanged(DataObject data, uint sequence) { if (Native.GetClipboardSequenceNumber() == sequence) Restore(data); }
-    private static void SetDataObject(DataObject data)
+    private void SetDataObject(DataObject data)
     {
+        var snapshot=Copy(data);
         ExternalException? last=null;
         // Windows clipboard ownership is transiently contended by shell integrations and target
         // applications. Retrying here protects the user's previous clipboard after a paste.
         for(var attempt=0;attempt<8;attempt++)
         {
-            try { Clipboard.SetDataObject(data, true, 5, 40); return; }
+            try { if(!ClipboardPublisher.TryPublish(snapshot))Clipboard.SetDataObject(snapshot,true,5,40); publishedSequence=Native.GetClipboardSequenceNumber();publishedSnapshot=snapshot;return; }
             catch(ExternalException error) { last=error; Thread.Sleep(40*(attempt+1)); }
         }
         throw new InvalidOperationException("Windows kept the clipboard busy, so SonaBar could not safely restore it.",last);
@@ -66,6 +74,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
 {
     private readonly AutomationProbe probe = new();
     private nint lastExternalWindow;
+    private uint lastExternalProcessId;
     private bool restoreCaretOnInsert;
     /// <summary>
     /// Runs an inspection on the interface thread. Set by the application at start-up. It is
@@ -82,13 +91,21 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     {
         var hwnd=Native.GetForegroundWindow();
         if(hwnd==0||!Native.IsWindow(hwnd)||Native.GetWindowTextLength(hwnd)==0||IsOwnWindow(hwnd))return;
-        lastExternalWindow=hwnd;
+        lastExternalWindow=hwnd;Native.GetWindowThreadProcessId(hwnd,out lastExternalProcessId);
     }
     /// <summary>
     /// When SonaBar is foreground, restore the last external window before capturing the
     /// target. This is what makes the Start button in the app work for the app behind it.
     /// If the remembered window is gone, walk the Z-order for the next visible window.
     /// </summary>
+    /// <summary>Explicit replay must not fall through to another window if the remembered target disappeared.</summary>
+    public bool TryRestoreRememberedTarget(out nint expectedWindow,out uint expectedProcessId)
+    {
+        expectedWindow=lastExternalWindow;expectedProcessId=lastExternalProcessId;
+        if(lastExternalWindow==0||!Native.IsWindow(lastExternalWindow)||IsOwnWindow(lastExternalWindow))return false;
+        Native.GetWindowThreadProcessId(lastExternalWindow,out var actual);
+        return actual==expectedProcessId&&TryActivateWindow(lastExternalWindow);
+    }
     public void PreferExternalTarget(bool restoreCaretOnInsert=false)
     {
         var foreground=Native.GetForegroundWindow();
@@ -103,7 +120,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         {
             if(Native.IsWindowVisible(candidate)&&Native.GetWindowTextLength(candidate)>0&&TryActivateWindow(candidate))
             {
-                lastExternalWindow=candidate;
+                lastExternalWindow=candidate;Native.GetWindowThreadProcessId(candidate,out lastExternalProcessId);
                 this.restoreCaretOnInsert=restoreCaretOnInsert;
                 return;
             }
@@ -130,13 +147,30 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     /// Reads the focused field. The inspection runs on a dedicated automation thread with a
     /// hard limit, because a busy target application can otherwise freeze the whole program.
     /// </summary>
-    public InsertionTarget CaptureTarget()
+    public InsertionTarget CaptureTarget() => CaptureTarget(null);
+    public InsertionTarget CaptureTarget(Action<string>? diagnostic)
     {
         // A field inside SonaBar is inspected on the interface thread: Windows describes it
         // from this process, and asking a helper thread would deadlock both threads.
         if (IsOwnWindow(Native.GetForegroundWindow()))
             return InterfaceThread?.Invoke(CaptureTargetCore) ?? CaptureTargetCore();
-        var target = probe.TryRun(CaptureTargetCore, CaptureTimeout);
+        var originalWindow=Native.GetForegroundWindow();
+        var target = probe.TryRun(()=>
+        {
+            InsertionTarget? candidate=null;
+            for(var attempt=0;attempt<4;attempt++)
+            {
+                if(Native.GetForegroundWindow()!=originalWindow)
+                    throw new InvalidOperationException("The focused window changed while SonaBar checked the field. Click the intended text field and try again.");
+                candidate=CaptureTargetCore();
+                if(Native.GetForegroundWindow()!=originalWindow)
+                    throw new InvalidOperationException("The focused window changed while SonaBar checked the field. Click the intended text field and try again.");
+                diagnostic?.Invoke("capture=probe;attempt="+attempt+";"+DescribeTarget(candidate));
+                if(candidate.Element is not null && IsEditableElement(candidate.Element))return candidate;
+                if(attempt<3)Thread.Sleep(100);
+            }
+            return candidate ?? throw new InvalidOperationException("No focused field was available.");
+        }, CaptureTimeout);
         if (target is null) throw new InvalidOperationException("Windows did not answer while the focused field was inspected. Try the shortcut again in an editable field.");
         return target;
     }
@@ -158,18 +192,25 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     {
         try
         {
+            var global=AutomationElement.FocusedElement;
+            if(global is not null && global.Current.ProcessId==processId && !IsBrowserChrome(global) && IsEditableElement(global))return global;
             var window=AutomationElement.FromHandle(hwnd);
             if(window is not null)
             {
-                var condition=new AndCondition(
-                    new OrCondition(
-                        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
-                        new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Document)),
-                    new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true),
-                    new PropertyCondition(AutomationElement.IsEnabledProperty,true),
-                    new PropertyCondition(AutomationElement.IsPasswordProperty,false));
-                var focused=window.FindFirst(TreeScope.Descendants,condition);
-                if(focused is not null)return IsBrowserChrome(focused)?null:focused;
+                foreach(var type in new[]{ControlType.Edit,ControlType.Document})
+                {
+                    var condition=new AndCondition(
+                        new PropertyCondition(AutomationElement.ControlTypeProperty,type),
+                        new PropertyCondition(AutomationElement.HasKeyboardFocusProperty,true),
+                        new PropertyCondition(AutomationElement.IsEnabledProperty,true),
+                        new PropertyCondition(AutomationElement.IsPasswordProperty,false));
+                    var candidates=window.FindAll(TreeScope.Descendants,condition);
+                    for(var index=0;index<candidates.Count;index++)
+                    {
+                        var focused=candidates[index];
+                        if(!IsBrowserChrome(focused)&&IsEditableElement(focused))return focused;
+                    }
+                }
                 // Some Chromium builds expose the contenteditable as an Edit but leave
                 // HasKeyboardFocus false on every descendant. Prefer an actual Edit over
                 // the page Document so the message box is still found.
@@ -195,20 +236,27 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             var condition=new AndCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty,type),
                 new PropertyCondition(AutomationElement.IsEnabledProperty,true),
-                new PropertyCondition(AutomationElement.IsPasswordProperty,false),
-                new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty,true));
+                new PropertyCondition(AutomationElement.IsPasswordProperty,false));
             var candidates=window.FindAll(TreeScope.Descendants,condition);
             for(var index=0;index<candidates.Count;index++)
             {
                 var candidate=candidates[index];
                 if(IsBrowserChrome(candidate))continue;
-                if(IsEditableElement(candidate))return candidate;
+                if(!IsEditableElement(candidate))continue;
+                // Chromium can report an active contenteditable as non-keyboard-focusable
+                // while it still exposes a caret and its focused CSS class. This is a safe
+                // fallback: it remains in the active window, is non-password/editable, and
+                // must expose a current caret or selection before we accept it.
+                var hasCaretOrSelection=candidate.TryGetCurrentPattern(TextPattern.Pattern,out var pattern) && pattern is TextPattern text && text.GetSelection().Length>0;
+                if(IsFocusedEditableCandidate(candidate.Current.HasKeyboardFocus,hasCaretOrSelection,candidate.Current.ClassName))return candidate;
             }
         }
         catch(ElementNotAvailableException) { }
         catch(InvalidOperationException) { }
         return null;
     }
+    internal static bool IsFocusedEditableCandidate(bool hasKeyboardFocus,bool hasCaretOrSelection,string className) =>
+        hasKeyboardFocus || (hasCaretOrSelection && className.Contains("focused",StringComparison.OrdinalIgnoreCase));
     private static (string Name,string Class,string Type) ElementIdentity(AutomationElement? element)
     {
         if(element is null)return ("","","");
@@ -508,8 +556,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         diagnostic?.Invoke("delivery=start;"+DescribeTarget(target));
         if (!Native.IsWindow(target.Window))
         {
-            clipboard.SetText(text);
-            diagnostic?.Invoke("delivery=failed;reason=target_window_missing;fallback=copy_only");
+            diagnostic?.Invoke("delivery=failed;reason=target_window_missing;fallback=retained_in_app");
             throw new InvalidOperationException("The original application closed before text could be delivered. Your text is ready to copy.");
         }
         // Compatibility is deliberately clipboard-only: game overlays may expose a
@@ -518,8 +565,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             return await PasteToOpaqueTargetAsync(target,text,profile,mode,token,phase,diagnostic);
         if (target.Element is null)
         {
-            clipboard.SetText(text);
-            diagnostic?.Invoke("delivery=failed;reason=target_not_inspectable;fallback=copy_only");
+            diagnostic?.Invoke("delivery=failed;reason=target_not_inspectable;fallback=retained_in_app");
             throw new InvalidOperationException("Windows could not inspect this field safely. Focus an editable field and try again.");
         }
         Guard(target);
@@ -676,7 +722,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 {
                     var after=InspectableText(target);
                     var coverage=after is null?0:InsertedCoverage(after,text,beforeText);
-                    if(CanAssumeChangedClipboardDelivery(IsEditable(target),coverage,text))
+                    if(!preferClipboard && CanAssumeChangedClipboardDelivery(IsEditable(target),coverage,text))
                     {
                         // Rich editors often normalize whitespace, punctuation or line
                         // breaks while pasting. A long visible prefix means the paste
@@ -767,7 +813,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     /// the compatibility profile for an opaque game window.
     /// </summary>
     internal static bool CanAssumeOpaqueDelivery(InsertionStrategy strategy,bool editable) =>
-        editable||strategy==InsertionStrategy.Compatibility;
+        strategy==InsertionStrategy.Compatibility;
     public async Task ReplaceReceiptAsync(InsertionReceipt receipt,string replacement,ClipboardMode mode,CancellationToken token)
     {
         Guard(receipt.Target);
@@ -790,6 +836,9 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         Native.GetWindowThreadProcessId(target.Window, out var pid);
         diagnostic?.Invoke($"focus=before;foreground=0x{Native.GetForegroundWindow().ToInt64():X};target_valid={Native.IsWindow(target.Window)};target_pid_matches={pid==target.ProcessId}");
         if (pid != target.ProcessId) throw new InvalidOperationException("The original application is no longer available.");
+        var foreground=Native.GetForegroundWindow();
+        if(foreground!=target.Window&&!IsOwnWindow(foreground))
+            throw new InvalidOperationException("Focus moved to another application. Nothing was pasted. Your transcript is available in SonaBar.");
         var activated=false;
         for(var attempt=0;attempt<3;attempt++)
         {
@@ -917,7 +966,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                                 target=target with { Selection=range };
                             }
                         }
-                        diagnostic?.Invoke("selection=expected_reacquired;name="+ElementIdentity(fresh).Name);
+                        diagnostic?.Invoke("selection=expected_reacquired");
                     }
                 }
             }
@@ -1006,7 +1055,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 try { resolved.Element!.SetFocus(); }
                 catch (InvalidOperationException error) { diagnostic?.Invoke("focus=selection_reacquire_set_focus_failed;exception="+error.GetType().Name); }
                 catch (ElementNotAvailableException error) { diagnostic?.Invoke("focus=selection_reacquire_set_focus_failed;exception="+error.GetType().Name); }
-                diagnostic?.Invoke("focus=selection_reacquired;name="+ElementIdentity(fresh).Name);
+                diagnostic?.Invoke("focus=selection_reacquired");
             }
             else diagnostic?.Invoke("focus=selection_reacquire_missing");
         }
@@ -1028,7 +1077,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 var fresh=FindTargetElement(resolved);
                 if(fresh is not null&&!Automation.Compare(fresh,resolved.Element))
                 {
-                    diagnostic?.Invoke("focus=reacquired;name="+ElementIdentity(fresh).Name);
+                    diagnostic?.Invoke("focus=reacquired");
                     resolved=WithElement(resolved,fresh);
                     try { resolved.Element!.SetFocus(); }
                     catch (InvalidOperationException error) { diagnostic?.Invoke("focus=reacquire_set_focus_failed;exception="+error.GetType().Name); }
@@ -1064,7 +1113,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         try { password=focused?.Current.IsPassword??true; }
         catch(ElementNotAvailableException) { }
         catch(InvalidOperationException) { }
-        diagnostic?.Invoke($"focus=element;matches_target={matches};password={password};target={targetIdentity.Type};name={targetIdentity.Name};focused={focusedIdentity.Type};name={focusedIdentity.Name};class={focusedIdentity.Class}");
+        diagnostic?.Invoke($"focus=element;matches_target={matches};password={password};target={targetIdentity.Type};focused={focusedIdentity.Type};class={focusedIdentity.Class}");
         if(focused is null||password||!matches)throw new InvalidOperationException("The original text field could not be restored safely. Your text is available in SonaBar.");
         return resolved;
     }
@@ -1102,7 +1151,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                     try { target.Element!.SetFocus(); }
                     catch(InvalidOperationException error) { diagnostic?.Invoke("focus=final_reacquire_set_focus_failed;exception="+error.GetType().Name); }
                     catch(ElementNotAvailableException error) { diagnostic?.Invoke("focus=final_reacquire_set_focus_failed;exception="+error.GetType().Name); }
-                    diagnostic?.Invoke("focus=final_reacquired;name="+ElementIdentity(fresh).Name);
+                    diagnostic?.Invoke("focus=final_reacquired");
                 }
             }
             if(restoreCaret&&attempt==0)await RestoreCaretFocusAsync(target,diagnostic);
@@ -1230,7 +1279,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     }
     private static readonly HashSet<string> ComposerExecutables=new(StringComparer.OrdinalIgnoreCase)
     {
-        "discord.exe","discordcanary.exe","discordptb.exe","slack.exe","teams.exe","ms-teams.exe",
+        "chrome.exe","msedge.exe","firefox.exe","discord.exe","discordcanary.exe","discordptb.exe","slack.exe","teams.exe","ms-teams.exe",
         "code.exe","code-insiders.exe","cursor.exe","opencode.exe","chatgpt.exe","notion.exe",
         "obsidian.exe","element.exe","signal.exe","telegram.exe","whatsapp.exe"
     };

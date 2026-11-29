@@ -3,6 +3,15 @@ using Xunit;
 namespace SonaBar.Tests;
 public class CoreTests
 {
+    [Fact] public void CapsLockIsAnExplicitUnmodifiedShortcut()
+    {
+        var settings = new AppSettings { PlainHotkey = new Hotkey(0,20), PushToTalk = true };
+        settings.Validate();
+        Assert.Equal("Caps Lock", settings.PlainHotkey.ToString());
+        settings.PlainHotkey = new Hotkey(0,65);
+        Assert.Throws<System.IO.InvalidDataException>(() => settings.Validate());
+    }
+
     [Fact] public void NewProfilesUseTheSingleCtrlShiftSpaceDictationShortcut(){var settings=new AppSettings();Assert.Equal(new Hotkey(6,32),settings.PlainHotkey);}
     [Fact] public void ShortcutTextNamesFunctionKeysAndSpecialKeys(){Assert.Equal("Ctrl + Alt + F12",new Hotkey(3,123).ToString());Assert.Equal("Ctrl + Shift + Space",new Hotkey(6,32).ToString());Assert.Equal("Ctrl + Shift + E",new Hotkey(6,69).ToString());}
     [Fact] public void NewProfilesStartWithWindowsByDefault(){Assert.True(new AppSettings().LaunchAtLogin);}

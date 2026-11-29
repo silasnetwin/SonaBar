@@ -19,8 +19,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public AppSettings Settings { get; }
     public SettingsStore SettingsStore { get; }
     public HistoryRepository History { get; }
+    public NoteRepository Notes {get;}=new();
+    public CalendarConnector Calendar {get;}=new(Brand.DataRoot);
+    private readonly HttpClient connectorHttp=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(15)};
+    private GitHubConnector? githubConnector;
+    public GitHubConnector GitHub=>githubConnector??=new(Brand.DataRoot,connectorHttp);
+    internal void SetNotetakerStatus(string value)=>Status=value;
     public ModelManager Models { get; }
     public AudioCaptureService Audio { get; }
+    public WorkspaceVocabulary Workspace {get;}=new(Brand.DataRoot);
     public ITranscriptionEngine Speech { get; }
     public IEnhancementEngine Enhancement { get; }
     public ClipboardService Clipboard { get; }
@@ -39,11 +46,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public string SpeechEngineName => EffectiveSpeechModelDefinition?.Engine ?? "Unknown";
     public bool SpeechSupportsCpuThreads => SpeechEngineName == "Whisper";
     public bool SpeechSupportsGpu => SpeechEngineName == "Whisper";
+    public bool SpeechSupportsLanguageSelection=>SpeechEngineName!="NeMo-Speech.cpp";
+    public string SpeechLanguageSummary=>SpeechSupportsLanguageSelection
+        ?"Select German to guide recognition, or Automatic for multilingual speech. Technical English terms are not translated by cleanup."
+        :"Parakeet recognizes multiple languages jointly. This model cannot prioritize or force German, and does not report a detected language. Use the installed Whisper model explicitly if you need a German decoding hint.";
     /// <summary>An honest summary of what the selected engine can do with this PC's CPU and GPU.</summary>
     public string ProcessingSummary => SpeechEngineName switch
     {
         "Whisper" => WhisperProcessingSummary() + " · " + (Settings.CpuThreads > 0 ? $"{Settings.CpuThreads} threads" : "auto threads"),
-        "NeMo-Speech.cpp" => "CPU only · engine-managed threads",
+        "NeMo-Speech.cpp" => $"CPU only · {(Settings.QuietMode?Settings.QuietParakeetThreads:Settings.ParakeetThreads)} Parakeet workers",
         "Qwen3-ASR" => "CPU sidecar · engine-managed threads",
         _ => ProcessingDeviceInfo.Label(Settings.ProcessingDevice)
     };
@@ -115,9 +126,12 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>Pushes the current device, thread and hotword choices into the engines.</summary>
     public void ApplyEngineSettings()
     {
-        WhisperEngine.ConfigureBackend(Settings.ProcessingDevice, Settings.CpuThreads);
+        WhisperEngine.ConfigureBackend(Settings.QuietMode?ProcessingDevice.Cpu:Settings.ProcessingDevice,
+            Settings.QuietMode?Math.Min(2,Settings.CpuThreads==0?2:Settings.CpuThreads):Settings.CpuThreads);
         LocalEnhancementEngine.ConfigureBackend(Settings.ProcessingDevice);
-        if (Speech is TranscriptionEngineRouter router) router.ConfigureHotwords(Settings.CustomWords);
+        var parakeetThreads=Settings.QuietMode?Settings.QuietParakeetThreads:Settings.ParakeetThreads;
+        if (Speech is TranscriptionEngineRouter router){router.ConfigureHotwords(Settings.CustomWords);router.ConfigureParakeetThreads(parakeetThreads);}
+        else if(Speech is ParakeetEngine parakeet)parakeet.CpuThreads=parakeetThreads;
         Changed(nameof(EffectiveSpeechModelDefinition));
         Changed(nameof(SpeechModelName));
         Changed(nameof(SpeechEngineName));
@@ -134,6 +148,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     private bool pushToTalkRelease;
     private long pushToTalkHeldMs;
     private Task speechWarmup=Task.CompletedTask;
+    private readonly LocalGrammarService localGrammar;
     private Task preparationTask=Task.CompletedTask;
     private RecordingOverlay? overlay;
     private string status = "Ready when you are", lastText = "";
@@ -141,15 +156,18 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>The explicit state of the application, shown in the status bar.</summary>
     public Readiness Readiness { get => readiness; private set { readiness = value; Changed(); Changed(nameof(StageLabel)); Changed(nameof(PresenceLabel)); } }
     /// <summary>The current state without decoration; the footer draws the coloured status dot.</summary>
-    public string PresenceLabel => readiness.Label;
+    public string PresenceLabel => Paused&&!Busy?"Paused":readiness.Label;
     /// <summary>A short readiness label for the status bar.</summary>
-    public string StageLabel => readiness.Label + (string.IsNullOrEmpty(readiness.Detail) ? "" : " · " + readiness.Detail);
+    public string StageLabel => Paused&&!Busy?"Paused":readiness.Label + (string.IsNullOrEmpty(readiness.Detail) ? "" : " · " + readiness.Detail);
     private TaskCompletionSource idleSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public string Status { get => status; private set { status = value; Changed(); } }
     public string LastText { get => lastText; private set { lastText = value; Changed(); } }
     public bool Busy => starting || Machine.State is not OperationState.Idle;
-    public bool Paused { get; set; }
+    private bool paused;
+    public bool Paused {get=>paused;set{if(paused==value)return;paused=value;Changed();Changed(nameof(PresenceLabel));Changed(nameof(StageLabel));}}
     public string LastSpeechModel {get;private set;}="";
+    public string LastRequestedSpeechLanguage {get;private set;}="";
+    public string LastReportedSpeechLanguage {get;private set;}="";
     public string LastOriginal {get;private set;}="";
     public bool CanUndo=>insertion.LastReceipt is not null;
     public string ModelPreparation {get;private set;}="";
@@ -157,6 +175,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     private string? processingNotice;
     private readonly Dictionary<string,TimeSpan> dictationTimings=[];
     private readonly Stopwatch dictationClock=new();
+    private string? dictationDeliveryId;
     private readonly object timingGate=new();
     private float pendingLevel;
     private int levelDispatchQueued;
@@ -165,8 +184,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     /// <summary>The measured time from the end of speech to confirmed insertion. Empty until a dictation succeeds.</summary>
     public string LastDictationLatency {get;private set;}="";
     public event PropertyChangedEventHandler? PropertyChanged;
-    public AppController(AppSettings settings, SettingsStore settingsStore, HistoryRepository history, ModelManager models, AudioCaptureService audio, ITranscriptionEngine speech, IEnhancementEngine enhancement, ClipboardService clipboard, TextInsertionService insertion, GlobalHotkeyService hotkeys, AudioDucker ducker)
+    public AppController(AppSettings settings, SettingsStore settingsStore, HistoryRepository history, ModelManager models, AudioCaptureService audio, ITranscriptionEngine speech, IEnhancementEngine enhancement, ClipboardService clipboard, TextInsertionService insertion, GlobalHotkeyService hotkeys, AudioDucker ducker,LocalGrammarService? grammar=null)
     {
+        localGrammar=grammar??new LocalGrammarService();
         Settings = settings; SettingsStore = settingsStore; History = history; Models = models; Audio = audio; Speech = speech; Enhancement = enhancement; Clipboard = clipboard; this.insertion = insertion; this.hotkeys = hotkeys; this.ducker = ducker;
         hotkeys.ExpandTypedSnippet = snippet =>
         {
@@ -231,9 +251,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     }
     public void Initialize()
     {
+        hotkeys.RecordingActive = () => Busy || starting;
         hotkeys.Triggered += (id, down) =>
         {
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Hotkey",("id",id),("down",down),("state",Machine.State.ToString()),("paused",Paused));
+            if (id == 0) { Cancel(); return; }
             if (Paused && down) return;
             if (id == 3) { if (down) EditSelection(); return; }
             if (Settings.PushToTalk)
@@ -253,7 +275,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         hotkeys.Error += Notify;
         try { hotkeys.Register(Settings); } catch (Exception e) { Notify(e.Message); }
         if (SettingsStore.RecoveryMessage is string message) Notify(message);
-        try { WindowIntegration.SetStartup(Settings.LaunchAtLogin); }
+        try { if(!Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase))WindowIntegration.SetStartup(Settings.LaunchAtLogin); }
         catch (Exception error) { SafeLog.Write("StartupRegistration", error); }
     }
 
@@ -326,9 +348,31 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         ApplyEngineSettings();
         SettingsStore.Save(Settings);
         History.Prune(Settings.HistoryRetentionDays);
-        WindowIntegration.SetStartup(Settings.LaunchAtLogin);
+        if(!Brand.DataRoot.EndsWith("SonaBar2Development",StringComparison.OrdinalIgnoreCase))WindowIntegration.SetStartup(Settings.LaunchAtLogin);
         Theme.Apply(Settings.Theme);
+        overlay?.RefreshIdle();
     }
+    public event Action<string>? WorkspaceRequested;
+    public void OpenWorkspace(string page)=>WorkspaceRequested?.Invoke(page);
+    public void SaveDesktopPreferences(){SettingsStore.Save(Settings);overlay?.RefreshIdle();}
+    public async Task PasteLastTranscriptAsync()
+    {
+        if(string.IsNullOrWhiteSpace(LastText))throw new InvalidOperationException("There is no transcript in this session.");
+        var text=LastText;
+        await RunExclusiveAsync(async token=>
+        {
+            if(!insertion.TryRestoreRememberedTarget(out var expectedWindow,out var expectedProcess))throw new InvalidOperationException("The previous text window is unavailable. Focus your destination and reopen the tray menu.");
+            var destination=await Task.Run(()=>insertion.CaptureTarget(WriteDeliveryDiagnostic),token).WaitAsync(TextInsertionService.CaptureTimeout+TimeSpan.FromMilliseconds(400),token);
+            if(destination.Window!=expectedWindow||destination.ProcessId!=expectedProcess)throw new InvalidOperationException("The target changed. Focus your destination and reopen the tray menu.");
+            if(!TranscriptReplayPolicy.Allows(text,destination.Executable,destination.WindowTitle))throw new InvalidOperationException("Replay is blocked for terminals and unclassified multiline fields. Copy the transcript into your intended editor instead.");
+            if(!TextInsertionService.IsEditable(destination))throw new InvalidOperationException("Focus an editable, non-password field.");
+            insertion.ForgetReceipt();
+            Status=await insertion.InsertAsync(destination,text,Settings.ProfileFor(destination.Executable) with{PressEnter=false},ClipboardMode.Preserve,token,null,WriteDeliveryDiagnostic);
+            // Replay is not a new dictation and must not inflate usage/timing counters.
+            if(insertion.LastDeliveryAssumed)Notify("Paste sent. Check the destination before trying again.");
+        });
+    }
+    public void ShowMini()=>overlay?.ShowMini();
     public string TemporaryWave() => Path.Combine(Brand.DataRoot, "Temp", Guid.NewGuid() + ".wav");
     public void Notify(string text) { Status = text; overlay?.ShowNotice(text,true); }
     public void Inform(string text) { Status=text; }
@@ -352,17 +396,18 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         {
             // Do not clear pushToTalkRelease here: a quick key-up can arrive while the
             // target/microphone is still starting and must remain visible to FinishDictationAsync.
-            starting=true;startupSignal=new(TaskCreationOptions.RunContinuationsAsynchronously);finishAfterStart=false;lock(timingGate){dictationTimings.Clear();audioReceived=false;}dictationClock.Restart();MarkTiming("T0");Readiness=new(ReadinessStage.Starting);overlay?.ShowPreparing();MarkTiming("T1");
+            starting=true;startupSignal=new(TaskCreationOptions.RunContinuationsAsynchronously);finishAfterStart=false;lock(timingGate){dictationTimings.Clear();audioReceived=false;}dictationDeliveryId=Guid.NewGuid().ToString("N");dictationClock.Restart();MarkTiming("T0");Readiness=new(ReadinessStage.Starting);overlay?.ShowPreparing();MarkTiming("T1");
             // If this was started from SonaBar's own window, return to the last external
             // window first; otherwise the app's Start button would target its own button.
             insertion.PreferExternalTarget(restoreCaretOnInsert: true);
             // The inspection of the focused field runs on its own thread and has a hard
             // limit, so a busy target application can never freeze the program.
-            target = await Task.Run(insertion.CaptureTarget).WaitAsync(TextInsertionService.CaptureTimeout + TimeSpan.FromMilliseconds(400));
+            target = await Task.Run(()=>insertion.CaptureTarget(WriteDeliveryDiagnostic)).WaitAsync(TextInsertionService.CaptureTimeout + TimeSpan.FromMilliseconds(400));
             if(shuttingDown)throw new OperationCanceledException();
             // An opaque game window may expose no AutomationElement. Only the explicit
             // Compatibility profile may proceed without one; every normal field still
             // fails before recording so the user does not speak into a dead end.
+            if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Delivery",("stage","capture_validation"),("target",TextInsertionService.DescribeTarget(target)));
             var destinationProfile=Settings.ProfileFor(target.Executable);
             if(target.Element is null&&destinationProfile.Strategy!=InsertionStrategy.Compatibility)
                 throw new InvalidOperationException("Windows could not inspect this field safely. Focus an editable field and try again.");
@@ -381,7 +426,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             if(token.IsCancellationRequested||Machine.State!=OperationState.Recording)return;
             feedback.Play(Settings.Sounds, FeedbackSound.Started);
             var warmModel=AvailableSpeechModels()[0];
-            speechWarmup=Task.Run(async()=>{await Models.EnsureVerifiedAsync(warmModel,token);await Speech.WarmAsync(Models.PathFor(warmModel),token);},token);
+            speechWarmup=Settings.QuietMode?Task.CompletedTask:Task.Run(async()=>{await Models.EnsureVerifiedAsync(warmModel,token);await Speech.WarmAsync(Models.PathFor(warmModel),token);},token);
             if (Settings.DuckAudio) ducker.Begin();
             if(finishAfterStart)await FinishDictationAsync();
         }
@@ -404,6 +449,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     {
         if (operation is null || recording is null) return;
         var token = operation.Token;
+        string? checkOriginal=null,checkFinal=null;bool checkConfirmed=false;
         try
         {
             // A short accidental push-to-talk press is discarded. The recording starts
@@ -428,9 +474,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             var result = await TranscribeAsync(recording, token,() => MarkTiming("T4"),() => MarkTiming("T5")); MarkTiming("T6"); token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(result.Text)) { if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_empty")); CompleteTimings(false); Notify("No speech was recognized. Check the microphone level and try again."); return; }
             LastOriginal=result.Text;
+            checkOriginal=result.Text;
             insertion.ForgetReceipt();LastText=result.Text;
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_ready"),("speech_model",LastSpeechModel),("audio_received",audioReceived));
             var text=await ProcessOutputAsync(result.Text,target!.Executable,false,token,target.WindowTitle,() => MarkTiming("T7"),() => MarkTiming("T8"));
+            checkFinal=text;
             string improved=text==result.Text?"":text;
             insertion.ForgetReceipt();LastText = text;
             Machine.Move(OperationState.Inserting); Status = "Inserting text";Readiness=new(ReadinessStage.Inserting);
@@ -439,16 +487,30 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             {
                 MarkTiming("T11");CompleteTimings(true);
                 var assumed=insertion.LastDeliveryAssumed;
-                overlay?.ShowNotice(assumed?"Paste sent — check the app/target":(processingNotice??"Done"),processingNotice is not null);
-                var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel);
-                _=Task.Run(()=>{try{History.Add(historyEntry,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
+                checkConfirmed=!assumed;
+                overlay?.ShowNotice(assumed?"Paste sent — check the target before retrying":(processingNotice??"Done"),assumed||processingNotice is not null);
+                double? measuredElapsed;double? processingSeconds;double? recognitionSeconds;double? insertionSeconds;
+                lock(timingGate)
+                {
+                    double? Interval(string start,string end)=>dictationTimings.TryGetValue(start,out var a)&&dictationTimings.TryGetValue(end,out var b)?Math.Max(0,(b-a).TotalSeconds):null;
+                    recognitionSeconds=Interval("T5","T6");insertionSeconds=Interval("T10","T11");
+                    measuredElapsed=dictationTimings.TryGetValue("T11",out var verifiedAt)&&dictationTimings.TryGetValue("T0",out var startedAt)?(verifiedAt-startedAt).TotalSeconds:null;
+                    processingSeconds=dictationTimings.TryGetValue("T3",out var stoppedAt)&&measuredElapsed.HasValue?(verifiedAt-stoppedAt).TotalSeconds:null;
+                }
+                var historyEntry=new HistoryEntry(0, DateTimeOffset.UtcNow, result.Text, improved, AudioFiles.Duration(recording).TotalSeconds, result.Language, target!.Executable, LastSpeechModel)
+                    {ElapsedSeconds=measuredElapsed,ProcessingSeconds=processingSeconds,RecognitionSeconds=recognitionSeconds,InsertionSeconds=insertionSeconds,DeliveryId=dictationDeliveryId};
+                if(!assumed)await Task.Run(()=>{try{History.AddDeliveredDictation(historyEntry,DeliveryOutcome.Confirmed,Settings.StoreHistory,Settings.HistoryRetentionDays);}catch(Exception error){SafeLog.Write("History",error);}});
             }
             else CompleteTimings(false);
             Changed(nameof(CanUndo));
         }
         catch (OperationCanceledException) { CompleteTimings(false); Status = "Cancelled"; }
         catch (Exception e) { feedback.Play(Settings.Sounds, FeedbackSound.Error); CompleteTimings(false); SafeLog.Write("Dictation", e); Notify(e.Message); }
-        finally { insertion.CancelCaretRestore(); speechWarmup=Task.CompletedTask;ducker.Dispose(); DeleteRecording(); Reset(); Readiness=new(ReadinessStage.Ready); }
+        finally {
+#if SONABAR_DEVELOPMENT
+            ExportDevelopmentSpeechCheck(checkOriginal,checkFinal,checkConfirmed);
+#endif
+            insertion.CancelCaretRestore(); speechWarmup=Task.CompletedTask;ducker.Dispose(); DeleteRecording(); Reset(); Readiness=new(ReadinessStage.Ready); }
     }
     public async Task<TranscriptionResult> TranscribeAsync(string wave, CancellationToken token,Action? preprocessed=null,Action? recognitionStarted=null)
     {
@@ -480,8 +542,11 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     recognitionStarted?.Invoke();
                     var modelPath=Models.PathFor(model);
                     var language=Speech is TranscriptionEngineRouter router?router.LanguageFor(modelPath,Settings.Language):Settings.Language;
-                    var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded, token);
+                    using var priority=new InferencePriorityScope(Settings.QuietMode);
+                    var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded&&!Settings.QuietMode, token);
                     LastSpeechModel=model.Id;
+                    LastRequestedSpeechLanguage=language;LastReportedSpeechLanguage=result.Language;
+                    SafeLog.WriteDiagnostic("SpeechLanguage",("requested",language),("reported",result.Language),("model",model.Id));
                     if(model.Id!=EffectiveSpeechModel)Status="Using "+model.Name+" while the preferred model is unavailable";
                     return result;
                 }
@@ -526,7 +591,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         if (mode == ClipboardMode.Ask) mode = MessageBox.Show("Preserve your existing clipboard after inserting? Choose No to leave the new text on the clipboard.", "Clipboard", MessageBoxButton.YesNo) == MessageBoxResult.Yes ? ClipboardMode.Preserve : ClipboardMode.Replace;
         try
         {
-            Status = await insertion.InsertAsync(destination, text, Settings.ProfileFor(destination.Executable), mode, token,phase,WriteDeliveryDiagnostic);
+            Status = await insertion.InsertAsync(destination, text, CodingDeliveryPolicy.For(Settings,destination.Executable,text), mode, token,phase,WriteDeliveryDiagnostic);
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Delivery",("stage","final"),("result",insertion.LastDeliveryAssumed?"assumed":"confirmed"));
             return true;
         }
@@ -649,9 +714,12 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         try { await action(operation.Token); }
         finally { Reset(); }
     }
-    public void SetResult(string text) { insertion.ForgetReceipt();target=null;LastOriginal=text;LastText=text;Changed(nameof(CanUndo)); }
+    public void SetResult(string text) { insertion.ForgetReceipt();target=null;LastOriginal=text;LastText=text;LastSpeechModel="";LastRequestedSpeechLanguage="";LastReportedSpeechLanguage="";Changed(nameof(CanUndo)); }
     public async void Cancel()
     {
+#if SONABAR_DEVELOPMENT
+        speechCheckUntil=default;
+#endif
         operation?.Cancel();
         if (instructionStop is not null) { instructionStop.TrySetResult(); return; }
         if (Machine.State == OperationState.Recording)
@@ -669,15 +737,16 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     internal static bool IsTooShortPushToTalk(bool pushToTalk, bool released, int minHoldMs, long heldMs) =>
         pushToTalk && released && minHoldMs > 0 && heldMs < minHoldMs;
     private void Reset() { pushToTalkRelease=false; pushToTalkHeldMs=0; if (Machine.State != OperationState.Idle) { if(Machine.State==OperationState.Recording)Machine.Move(OperationState.Cancelled); Machine.Move(OperationState.Idle); } operation?.Dispose(); operation = null; }
-    private void DeleteRecording() { if (recording is not null) { try { File.Delete(recording); } catch (IOException e) { SafeLog.Write("TempCleanup", e); } recording = null; } }
+    private void DeleteRecording() {
+        if (recording is not null) { try { File.Delete(recording); } catch (IOException e) { SafeLog.Write("TempCleanup", e); } recording = null; } }
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new(name));
     public Task SmokeTestAsync(bool trayCreated, bool settingsOpened, IReadOnlyList<string>? pagesRendered=null, IReadOnlyList<string>? pagesFailed=null)
     {
         var result = new { trayCreated, settingsOpened, modelCount = Models.Catalog.Count, microphoneCount = Audio.Microphones().Count, settingsValid = true, state = Machine.State.ToString(), pagesRendered = pagesRendered ?? [], pagesFailed = pagesFailed ?? [] };
         Settings.Validate(); return File.WriteAllTextAsync(Path.Combine(Brand.DataRoot, "smoke-test.json"), System.Text.Json.JsonSerializer.Serialize(result));
     }
-    public void Dispose() { operation?.Cancel(); preparation?.Cancel(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
-    public async Task StopSafelyAsync() { shuttingDown=true;preparation?.Cancel();operation?.Cancel();await startupSignal.Task;Cancel();await idleSignal.Task;await preparationTask;await Audio.StopAsync();ducker.Dispose();feedback.Dispose(); }
+    public void Dispose() { connectorHttp.Dispose();operation?.Cancel(); preparation?.Cancel(); localGrammar.Dispose(); ducker.Dispose(); feedback.Dispose(); overlay?.Close(); }
+    public async Task StopSafelyAsync() { shuttingDown=true;preparation?.Cancel();operation?.Cancel();await startupSignal.Task;Cancel();await idleSignal.Task;await preparationTask;await Audio.StopAsync();await Task.Run(()=>Speech.UnloadAsync(CancellationToken.None));ducker.Dispose();feedback.Dispose(); }
     public Task PrepareQualityAsync() => preparationTask=PrepareQualityCoreAsync();
     private async Task PrepareQualityCoreAsync()
     {
@@ -697,7 +766,18 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         processingNotice=null;
         var text=TextProcessing.Expand(original,Settings.Snippets,DateTime.Now,Clipboard.Text);
         if(text!=original)return OutputPipeline.Format(text,Settings.OutputCasing);
-        text=OutputPipeline.Prepare(text,Settings);
+        var vibe=Settings.VibeActive(app)&&Workspace.Snapshot is not null;
+        if(vibe)
+        {
+            var codingSource=text;
+            text=await Task.Run(()=>Workspace.PrepareCodingText(codingSource,Settings),token);
+        }
+        var literal=vibe||WritingContext.Detect(app,windowTitle) is WritingSurface.Code or WritingSurface.Terminal;
+        var cleanupSettings=new AppSettings{CorrectObviousMistakes=Settings.CorrectObviousMistakes,AutomaticPunctuation=Settings.AutomaticPunctuation,
+            SpokenPunctuation=Settings.SpokenPunctuation,RemoveFillers=Settings.RemoveFillers,
+            CustomWords=Settings.CustomWords.ToList(),VocabularyCorrections=Settings.VocabularyCorrections.ToList(),VocabularyImports=Settings.VocabularyImports.ToList()};
+        var unprepared=text;
+        text=await Task.Run(()=>OutputPipeline.Prepare(unprepared,cleanupSettings,!literal),token);
         var request=Settings.SpokenInstructions?SpokenInstructions.Parse(text):new SpokenRequest(text,SpokenAction.None);
         // The detected command is recorded without the words themselves, so a wrong match
         // can be traced without ever writing dictated content into a log.
@@ -709,23 +789,45 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             enhancementStarted?.Invoke();enhancementCompleted?.Invoke();
             return OutputPipeline.Format(request.Content,request.Action==SpokenAction.Lowercase?OutputCasing.Lowercase:OutputCasing.Uppercase);
         }
+        if(request.Action==SpokenAction.RemoveFillers)
+        {
+            enhancementStarted?.Invoke();
+            try{return OutputPipeline.Format(SpeechCleanup.AddSentencePunctuation(SpeechCleanup.RemoveUnambiguousFillers(request.Content)),Settings.OutputCasing);}
+            finally{enhancementCompleted?.Invoke();}
+        }
         // Ordinary dictation stays on the fast deterministic path. The writing model starts only
         // for an explicit transformation or a user-initiated cleanup of an existing result.
         var needsEditor=forceWritingCleanup||request.Action!=SpokenAction.None;
+        if(request.Action!=SpokenAction.None&&!Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
+        {
+            enhancementStarted?.Invoke();Readiness=new(ReadinessStage.ApplyingCommand);Status=StatusFor(request.Action);
+            try
+            {
+                var result=await localGrammar.TransformAsync(request,Settings.LocalGrammarModel,Settings.CustomWords.ToArray(),TimeSpan.FromSeconds(Settings.SpokenActionTimeoutSeconds),Settings.QuietMode||Settings.ProcessingDevice==ProcessingDevice.Cpu,token);
+                if(!result.Applied)processingNotice=result.Status+" Original content kept; the command was not inserted.";
+                return OutputPipeline.Format(result.Applied?result.Text:SpeechCleanup.AddSentencePunctuation(request.Content),Settings.OutputCasing);
+            }
+            finally{enhancementCompleted?.Invoke();}
+        }
+        // Ordinary dictation never waits for Ollama. Legacy LocalGrammarEnabled is
+        // retained for settings compatibility; model correction is explicit review only.
         if(needsEditor&&Models.Catalog.Any(x=>x.Engine=="llama.cpp"&&Models.IsInstalled(x)))
         {
             enhancementStarted?.Invoke();
             if(Machine.State==OperationState.Transcribing)Machine.Move(OperationState.Enhancing);
             Readiness=new(ReadinessStage.ApplyingCommand);
             Status=StatusFor(request.Action);
+            using var editDeadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+            if(request.Action!=SpokenAction.None)editDeadline.CancelAfter(TimeSpan.FromSeconds(Settings.SpokenActionTimeoutSeconds));
             try
             {
-                var revised=request.Action==SpokenAction.Translate?await TranslateAsync(request.Content,request.Language!,token):await EnhanceAsync(request.Content,InstructionFor(request,app,windowTitle),token);
+                var revised=request.Action==SpokenAction.Translate?await TranslateAsync(request.Content,request.Language!,editDeadline.Token):await EnhanceAsync(request.Content,InstructionFor(request,app,windowTitle),editDeadline.Token);
                 if(request.Action==SpokenAction.None?OutputPipeline.IsConservativeEdit(request.Content,revised):OutputPipeline.AcceptsSpokenEdit(request.Action,request.Content,revised))text=revised;
-                else if(request.Action!=SpokenAction.None)throw new InvalidDataException("The requested edit changed protected details. Nothing was inserted; your transcript is available to copy.");
+                else if(request.Action!=SpokenAction.None){text=SpeechCleanup.AddSentencePunctuation(request.Content);processingNotice="The requested edit changed protected details. Original content kept.";}
                 else processingNotice="Original text kept: the edit changed details.";
             }
-            catch(Exception error)when(error is not OperationCanceledException){SafeLog.Write("TextProcessing",error);if(request.Action!=SpokenAction.None)throw new InvalidOperationException("The requested edit could not be completed. Nothing was inserted; your transcript is available to copy.",error);processingNotice="Local editing failed — original text kept";}
+            catch(OperationCanceledException)when(!token.IsCancellationRequested&&request.Action!=SpokenAction.None){text=SpeechCleanup.AddSentencePunctuation(request.Content);processingNotice="Local editing timed out. Original content kept; the command was not inserted.";}
+            catch(Exception error)when(error is not OperationCanceledException){SafeLog.Write("TextProcessing",error);text=request.Action!=SpokenAction.None?SpeechCleanup.AddSentencePunctuation(request.Content):text;processingNotice="Local editing failed — original content kept; the command was not inserted.";}
             finally { enhancementCompleted?.Invoke(); }
         }
         else
@@ -738,6 +840,45 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         }
         return OutputPipeline.Format(text,Settings.OutputCasing);
     }
+    public async Task<NoteSummary> SummarizeNoteAsync(string text,CancellationToken token)
+    {
+        try{return await localGrammar.SummarizeAsync(text,Settings.LocalGrammarModel,Settings.QuietMode,token);}
+        catch(HttpRequestException){throw new InvalidOperationException("Open Ollama with the selected local writing model, then try again. Your transcript is unchanged.");}
+        catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new TimeoutException("Local summary timed out. Your transcript and previous summary are unchanged.");}
+        catch(System.Text.Json.JsonException){throw new InvalidDataException("The local model returned an invalid summary. Your original note is unchanged.");}
+    }
+    public Task<GrammarResult> PreviewLocalGrammarAsync(string source,CancellationToken token)=>
+        localGrammar.CorrectAsync(source,Settings.LocalGrammarModel,Settings.CustomWords.ToArray(),TimeSpan.FromSeconds(Settings.LocalGrammarTimeoutSeconds),token);
+#if SONABAR_DEVELOPMENT
+    private DateTimeOffset speechCheckUntil;
+    public void ArmDevelopmentSpeechCheck()
+    {
+        if(Busy)return;
+        speechCheckUntil=DateTimeOffset.UtcNow.AddMinutes(2);
+        var directory=Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck");Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory,"armed.json"),System.Text.Json.JsonSerializer.Serialize(new{expires=speechCheckUntil,scope="One explicitly approved Notepad test. Audio retained only for comparison."}));
+    }
+    private void ExportDevelopmentSpeechCheck(string? original,string? final,bool confirmed)
+    {
+        if(speechCheckUntil==default)return;
+        if(!File.Exists(Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck","armed.json"))){speechCheckUntil=default;return;}
+        if(recording is null)return;
+        try
+        {
+            var duration=AudioFiles.Duration(recording).TotalSeconds;
+            var decision=DevelopmentSpeechCheckPolicy.Evaluate(speechCheckUntil,DateTimeOffset.UtcNow,target?.Executable,duration);
+            if(decision==SpeechCheckDecision.Ignore)return;
+            speechCheckUntil=default;
+            if(decision!=SpeechCheckDecision.Collect)return;
+            var directory=Path.Combine(Brand.DataRoot,"Diagnostics","SpeechCheck");Directory.CreateDirectory(directory);
+            File.Copy(recording,Path.Combine(directory,"approved-test.wav"),true);
+            Dictionary<string,double> timings;lock(timingGate)timings=dictationTimings.ToDictionary(x=>x.Key,x=>x.Value.TotalMilliseconds);
+            var insertionLatencyMs=confirmed&&timings.TryGetValue("T11",out var end)&&timings.TryGetValue("T3",out var stop)?end-stop:(double?)null;
+            File.WriteAllText(Path.Combine(directory,"result.json"),System.Text.Json.JsonSerializer.Serialize(new{duration,original,final,confirmed,insertionLatencyMs,timings,model=LastSpeechModel}));
+        }
+        catch(Exception error){SafeLog.Write("ApprovedSpeechCheck",error);}
+    }
+#endif
     private static string StatusFor(SpokenAction action) => action switch
     {
         SpokenAction.Translate=>"Translating locally…",
@@ -746,6 +887,9 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         SpokenAction.ProfessionalEmail=>"Writing your email…",
         SpokenAction.Friendly=>"Rewriting friendlier…",
         SpokenAction.SpellingOnly=>"Correcting spelling…",
+        SpokenAction.Grammar=>"Correcting grammar locally…",
+        SpokenAction.Format=>"Improving formatting…",
+        SpokenAction.Shorten=>"Shortening locally…",
         SpokenAction.Summarize=>"Summarizing…",
         SpokenAction.RemoveFillers=>"Removing fillers…",
         _=>"Polishing your words…"
