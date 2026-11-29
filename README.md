@@ -2,7 +2,7 @@
 
 **Private, local-first voice dictation for Windows.** SonaBar turns speech into text in the application you are using, with a compact recording pill, a native desktop workspace and optional tools for notes and development.
 
-![SonaBar Home in the light theme](docs/assets/readme/home-light.png)
+![SonaBar Home in the light theme](docs/assets/readme/home-light.svg)
 
 SonaBar is an actively developed Windows application. Core speech recognition runs locally after you install a model. Some optional features can contact external services when you explicitly configure or use them; see [Privacy and connections](#privacy-and-connections).
 
@@ -19,37 +19,37 @@ SonaBar is an actively developed Windows application. Core speech recognition ru
 
 ## Screenshots
 
-These are screenshots of the running native application captured during verification. They show test/example content, not personal dictation history.
+These illustrative UI previews use synthetic sample content only. They are not screenshots of a user's private workspace, local file paths or dictation history.
 
 ### Home
 
 | Light | Dark |
 |---|---|
-| ![Home workspace, light theme](docs/assets/readme/home-light.png) | ![Home workspace, dark theme](docs/assets/readme/home-dark.png) |
+| ![Home workspace, light theme](docs/assets/readme/home-light.svg) | ![Home workspace, dark theme](docs/assets/readme/home-dark.svg) |
 
 ### Insights
 
 | Light | Dark |
 |---|---|
-| ![Insights dashboard, light theme](docs/assets/readme/insights-light.png) | ![Insights dashboard, dark theme](docs/assets/readme/insights-dark.png) |
+| ![Insights dashboard, light theme](docs/assets/readme/insights-light.svg) | ![Insights dashboard, dark theme](docs/assets/readme/insights-dark.svg) |
 
 ### Notetaker
 
 | Light | Dark |
 |---|---|
-| ![Notetaker workspace, light theme](docs/assets/readme/notetaker-light.png) | ![Notetaker workspace, dark theme](docs/assets/readme/notetaker-dark.png) |
+| ![Notetaker workspace, light theme](docs/assets/readme/notetaker-light.svg) | ![Notetaker workspace, dark theme](docs/assets/readme/notetaker-dark.svg) |
 
 ### Vibe Coding
 
 | Light | Dark |
 |---|---|
-| ![Vibe Coding workspace, light theme](docs/assets/readme/vibe-coding-light.png) | ![Vibe Coding workspace, dark theme](docs/assets/readme/vibe-coding-dark.png) |
+| ![Vibe Coding workspace, light theme](docs/assets/readme/vibe-coding-light.svg) | ![Vibe Coding workspace, dark theme](docs/assets/readme/vibe-coding-dark.svg) |
 
 ### Connectors settings
 
 | Light | Dark |
 |---|---|
-| ![Connectors settings, light theme](docs/assets/readme/settings-connectors-light.png) | ![Connectors settings, dark theme](docs/assets/readme/settings-connectors-dark.png) |
+| ![Connectors settings, light theme](docs/assets/readme/settings-connectors-light.svg) | ![Connectors settings, dark theme](docs/assets/readme/settings-connectors-dark.svg) |
 
 ## Speech pipeline
 
