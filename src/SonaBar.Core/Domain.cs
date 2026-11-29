@@ -69,6 +69,8 @@ public sealed record Hotkey(uint Modifiers, uint Key)
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 5;
+    public bool McpEnabled {get;set;}
+    public List<string> McpPermissions {get;set;}=McpPolicy.Diagnostics.ToList();
     public bool VibeCodingEnabled {get;set;}
     public bool VibeCodingAutomatic {get;set;}=true;
     public bool VibeCodingFiles {get;set;}=true;

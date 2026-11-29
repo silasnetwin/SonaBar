@@ -77,6 +77,7 @@ Dotnet restore SonaBar.slnx
 Dotnet build SonaBar.slnx -c $Configuration --no-restore
 Dotnet test SonaBar.slnx -c $Configuration --no-build --logger 'trx;LogFileName=tests.trx' --results-directory artifacts
 Dotnet publish src/SonaBar.App -c $Configuration -r win-x64 --self-contained true -o (Join-Path $dist 'SonaBar') '-p:PublishTrimmed=false'
+Dotnet publish src/SonaBar.Mcp -c $Configuration -r win-x64 --self-contained true -o (Join-Path $dist 'SonaBar') '-p:PublishTrimmed=false'
 Copy-Item -LiteralPath $nativeDlls.FullName -Destination (Join-Path $dist 'SonaBar') -Force
 Copy-Item -LiteralPath $parakeetDlls.FullName -Destination (Join-Path $dist 'SonaBar') -Force
 if($UpdateFeed) {

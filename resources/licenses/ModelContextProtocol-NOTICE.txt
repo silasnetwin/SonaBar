@@ -1,0 +1,5 @@
+ModelContextProtocol and ModelContextProtocol.Core 2.4.0
+Official MCP C# SDK — https://github.com/modelcontextprotocol/csharp-sdk
+License: Apache-2.0 (see ModelContextProtocol-LICENSE.txt).
+Used only by the optional local stdio helper; no HTTP server package.
+Microsoft.Extensions.Hosting 10.0.0 and transitive Microsoft.Extensions packages are MIT licensed (see dotnet-LICENSE.txt).

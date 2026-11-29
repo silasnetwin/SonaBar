@@ -336,7 +336,7 @@ public sealed partial class MainWindow : ThemedWindow
             selectingPage=false;
         }
         if(navRow is not null)navRow.Visibility=name=="Welcome"?Visibility.Collapsed:Visibility.Visible;
-        heading.Text=name switch { "Overview"=>"SonaBar","Mini"=>"SonaBar Mini","Statistics"=>"Insights","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
+        heading.Text=name switch { "Overview"=>"SonaBar","Mini"=>"SonaBar Mini","Statistics"=>"Insights","Meetings"=>"Notetaker","Custom Words"=>"Custom words","Applications"=>"Applications","Audio"=>"Audio & feedback","General"=>"General","Writing"=>"Writing tools",_=>name };
         // Home and onboarding carry their own headline; a second title above them only
         // repeats the message and pushes the actual content down.
         var showHeader = name is not ("Welcome" or "Overview");
@@ -366,14 +366,15 @@ public sealed partial class MainWindow : ThemedWindow
             "About"=>"Independent Windows dictation by SilasNet.",
             "Help"=>"Quick start, delivery help and privacy in one place.",
             "Files"=>"Turn recordings into searchable text.",
-            "Meetings"=>"Capture conversations and keep the important parts.",
+            "Meetings"=>"Your conversations and notes, kept local.",
+            "MCP"=>"Optional read-only access for trusted local clients.",
             _=>"Set up your private writing workspace."
         };
         UIElement destination = name switch
         {
-            "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "MCP"=>McpSettings(), "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
-        pageScroll.VerticalScrollBarVisibility=InSettingsWorkspace(name)?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
+        pageScroll.VerticalScrollBarVisibility=(InSettingsWorkspace(name)||name=="Meetings")?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;
         pageScroll.ScrollToTop();
         UpdateFooter();

@@ -135,7 +135,7 @@ public partial class App : Application
         // The models and the speech engine are prepared after the window exists. Nothing is
         // downloaded here, so the first start stays fast and a missing model is reported as
         // a state the user can act on.
-        if(!smoke)await controller.InitializeAsync();
+        if(!smoke){window.RefreshMcpHost();await controller.InitializeAsync();}
         Mark("ready");
         if(!smoke&&e.Args.Contains("--show-mini"))controller.ShowMini();
         if(development && e.Args.Contains("--development-capture"))
@@ -154,6 +154,7 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--milestone-d")){await NotetakerQa.RunAsync(window,controller,Brand.DataRoot,e.Args.Contains("--notetaker-mic"),e.Args.Contains("--verify-summary"));Quit();return;}
             if(e.Args.Contains("--milestone-c")){await CodingQa.RunAsync(window,controller,Brand.DataRoot);await InsightsQa.RunAsync(window,controller,Brand.DataRoot);Quit();return;}
             if(e.Args.Contains("--milestone-b")){await InsightsQa.RunAsync(window,controller,Brand.DataRoot,!e.Args.Contains("--milestone-b-empty"));Quit();return;}
             if(e.Args.Contains("--smoke-home-data"))
@@ -463,6 +464,7 @@ public partial class App : Application
         quitting = true;
         try
         {
+            window?.SaveNoteEdits();window?.StopMcpHost();
             if(controller is not null)await controller.StopSafelyAsync();
             foregroundTracker?.Stop();if(desktopTray?.Current is {} activeMenu)activeMenu.IsOpen=false; tray?.Dispose();trayBridge?.Dispose(); activationWait?.Unregister(null); SystemEvents.UserPreferenceChanged -= PreferenceChanged;
 #if SONABAR_DEVELOPMENT

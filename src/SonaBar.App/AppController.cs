@@ -19,6 +19,8 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public AppSettings Settings { get; }
     public SettingsStore SettingsStore { get; }
     public HistoryRepository History { get; }
+    public NoteRepository Notes {get;}=new();
+    internal void SetNotetakerStatus(string value)=>Status=value;
     public ModelManager Models { get; }
     public AudioCaptureService Audio { get; }
     public WorkspaceVocabulary Workspace {get;}=new(Brand.DataRoot);
@@ -833,6 +835,13 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             if(request.Action!=SpokenAction.None)throw new InvalidOperationException("Prepare the writing model in Models to use spoken instructions. Nothing was inserted; your transcript is available to copy.");
         }
         return OutputPipeline.Format(text,Settings.OutputCasing);
+    }
+    public async Task<NoteSummary> SummarizeNoteAsync(string text,CancellationToken token)
+    {
+        try{return await localGrammar.SummarizeAsync(text,Settings.LocalGrammarModel,Settings.QuietMode,token);}
+        catch(HttpRequestException){throw new InvalidOperationException("Open Ollama with the selected local writing model, then try again. Your transcript is unchanged.");}
+        catch(OperationCanceledException) when(!token.IsCancellationRequested){throw new TimeoutException("Local summary timed out. Your transcript and previous summary are unchanged.");}
+        catch(System.Text.Json.JsonException){throw new InvalidDataException("The local model returned an invalid summary. Your original note is unchanged.");}
     }
     public Task<GrammarResult> PreviewLocalGrammarAsync(string source,CancellationToken token)=>
         localGrammar.CorrectAsync(source,Settings.LocalGrammarModel,Settings.CustomWords.ToArray(),TimeSpan.FromSeconds(Settings.LocalGrammarTimeoutSeconds),token);

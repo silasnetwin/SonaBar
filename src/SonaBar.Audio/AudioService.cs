@@ -134,6 +134,21 @@ public static class AudioFiles
         else if (input.WaveFormat.Channels != 1) throw new InvalidDataException("This audio stream has unsupported channel routing. Convert it with the bundled decoder.");
         return input.WaveFormat.SampleRate == 16000 ? input : new SpeechResampler(input);
     }
+    /// <summary>Bounded captured WAV conversion through the existing native C# speech resampler; no decoder process.</summary>
+    public static async Task ConvertCapturedWaveAsync(string input,string output,CancellationToken token)
+    {
+        var needsDecoder=await Task.Run(()=>
+        {
+            using var reader=new AudioFileReader(input);if(reader.WaveFormat.Channels>2)return true;
+            WaveFileWriter.CreateWaveFile16(output,new CancellableSamples(Mono16k(reader),token));return false;
+        },token);
+        if(needsDecoder)await ConvertAsync(input,output,token);
+    }
+    private sealed class CancellableSamples(ISampleProvider source,CancellationToken token):ISampleProvider
+    {
+        public WaveFormat WaveFormat=>source.WaveFormat;
+        public int Read(float[] buffer,int offset,int count){token.ThrowIfCancellationRequested();var read=source.Read(buffer,offset,count);for(var i=offset;i<offset+read;i++)if(!float.IsFinite(buffer[i]))buffer[i]=0;return read;}
+    }
     public static async Task ConvertAsync(string input, string output, CancellationToken token)
     {
         var ffmpeg = Path.Combine(AppContext.BaseDirectory, "native", "ffmpeg.exe");
