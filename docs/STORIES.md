@@ -30,3 +30,15 @@ User explicitly authorized B; the earlier A physical gates remain tracked.
 - [ ] Physical clipboard-image paste/file-picker walkthrough and mixed-DPI/high-contrast review.
 
 Stop after B. C–E remain deferred.
+
+
+## C1 — Explicit local coding vocabulary
+
+- [x] Opt-in app-scoped settings, one approved local Git index, exclusions/bounds and metadata reuse.
+- [x] Conservative unique evidence, personal precedence and explicit technical/file correction markers.
+- [x] Restricted signed VS Code snapshot handoff; actual extension host/provider and contract checks.
+- [x] No automatic command submission; multiline/control editor/terminal delivery refusal.
+- [x] 539 regression tests; 15 coding/49 Insights native checks; measured index/correction overhead and actual screenshots.
+- [ ] Physical German/English/mixed coding insertion, full interactive IDE handoff and mixed-DPI/high-contrast walkthrough.
+
+Stop at C checkpoint. D/E and homeserver deferred.

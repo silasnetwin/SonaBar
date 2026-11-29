@@ -21,6 +21,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     public HistoryRepository History { get; }
     public ModelManager Models { get; }
     public AudioCaptureService Audio { get; }
+    public WorkspaceVocabulary Workspace {get;}=new(Brand.DataRoot);
     public ITranscriptionEngine Speech { get; }
     public IEnhancementEngine Enhancement { get; }
     public ClipboardService Clipboard { get; }
@@ -584,7 +585,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         if (mode == ClipboardMode.Ask) mode = MessageBox.Show("Preserve your existing clipboard after inserting? Choose No to leave the new text on the clipboard.", "Clipboard", MessageBoxButton.YesNo) == MessageBoxResult.Yes ? ClipboardMode.Preserve : ClipboardMode.Replace;
         try
         {
-            Status = await insertion.InsertAsync(destination, text, Settings.ProfileFor(destination.Executable), mode, token,phase,WriteDeliveryDiagnostic);
+            Status = await insertion.InsertAsync(destination, text, CodingDeliveryPolicy.For(Settings,destination.Executable,text), mode, token,phase,WriteDeliveryDiagnostic);
             if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Delivery",("stage","final"),("result",insertion.LastDeliveryAssumed?"assumed":"confirmed"));
             return true;
         }
@@ -759,7 +760,13 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         processingNotice=null;
         var text=TextProcessing.Expand(original,Settings.Snippets,DateTime.Now,Clipboard.Text);
         if(text!=original)return OutputPipeline.Format(text,Settings.OutputCasing);
-        var literal=WritingContext.Detect(app,windowTitle) is WritingSurface.Code or WritingSurface.Terminal;
+        var vibe=Settings.VibeActive(app)&&Workspace.Snapshot is not null;
+        if(vibe)
+        {
+            var codingSource=text;
+            text=await Task.Run(()=>Workspace.PrepareCodingText(codingSource,Settings),token);
+        }
+        var literal=vibe||WritingContext.Detect(app,windowTitle) is WritingSurface.Code or WritingSurface.Terminal;
         var cleanupSettings=new AppSettings{CorrectObviousMistakes=Settings.CorrectObviousMistakes,AutomaticPunctuation=Settings.AutomaticPunctuation,
             SpokenPunctuation=Settings.SpokenPunctuation,RemoveFillers=Settings.RemoveFillers,
             CustomWords=Settings.CustomWords.ToList(),VocabularyCorrections=Settings.VocabularyCorrections.ToList(),VocabularyImports=Settings.VocabularyImports.ToList()};

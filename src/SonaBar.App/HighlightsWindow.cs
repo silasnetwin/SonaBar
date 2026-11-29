@@ -24,6 +24,7 @@ internal sealed class HighlightsWindow:ThemedWindow
     {
         copy=copyImage??(image=>System.Windows.Clipboard.SetImage(image));c=controller;snapshot=c.History.Insights();UseNativeChrome();Owner=owner;ShowInTaskbar=false;Title="SonaBar Highlights";
         Width=Math.Min(920,SystemParameters.WorkArea.Width-32);Height=Math.Min(744,SystemParameters.WorkArea.Height-32);MinWidth=600;MinHeight=560;
+        RenderOptions.SetBitmapScalingMode(preview,BitmapScalingMode.HighQuality);preview.UseLayoutRounding=true;preview.SnapsToDevicePixels=true;
         var root=new DockPanel{Margin=new Thickness(24)};
         var heading=Ui.Stack(Ui.Text("Your voice, in perspective",24),Ui.Text("Create a private, local summary of your actual SonaBar usage.",13,true));DockPanel.SetDock(heading,Dock.Top);root.Children.Add(heading);
         var choices=new WrapPanel{Margin=new Thickness(0,8,0,16)};
@@ -78,6 +79,12 @@ internal sealed class HighlightsWindow:ThemedWindow
         var stats=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,16,0,16)};
         foreach(var (value,label) in new[]{($"{wpm:N0}","Words per minute"),(Saved(),"Estimated time saved"),($"{streak.Current:N0} / {streak.Longest:N0}","Current / longest day streak")})stats.Children.Add(new StackPanel{Children={Text(value,28),Text(label,16,muted)}});
         body.Children.Add(stats);
+        var chartStart=range.Start==DateOnly.MinValue?(snapshot.Daily.Count>0?snapshot.Daily.Min(x=>x.Day):range.End):range.Start;var span=Math.Max(1,range.End.DayNumber-chartStart.DayNumber+1);var buckets=Math.Min(12,span);
+        var activity=new System.Windows.Controls.Primitives.UniformGrid{Columns=buckets,Height=40,Margin=new Thickness(0,8,0,16)};
+        var recent=Enumerable.Range(0,buckets).Select(i=>{var a=chartStart.AddDays(span*i/buckets);var b=chartStart.AddDays(span*(i+1)/buckets-1);return snapshot.Daily.Where(x=>x.Day>=a&&x.Day<=b).Sum(x=>x.Words);}).ToArray();var peak=Math.Max(1,recent.Max());
+        foreach(var amount in recent)activity.Children.Add(new Border{Height=40d*amount/peak,VerticalAlignment=VerticalAlignment.Bottom,Background=accent,CornerRadius=new CornerRadius(2),Margin=new Thickness(0,0,8,0)});
+        body.Children.Add(activity);
+
         var shares=InsightsMetrics.Percentages(apps.GroupBy(x=>VoiceMetrics.ShareApplication(x.Application)).Select(g=>(g.Key,(double)g.Sum(x=>x.Words))));
         body.Children.Add(Text(shares.Count>0?"Top applications · words: "+string.Join(" · ",shares.Take(3).Select(x=>$"{x.Name} {x.Percent}%")):"Your highlights grow with each dictation.",16,muted));
         if(!InsightsMetrics.HasEnoughSavingsData(savings))body.Children.Add(Text("Time-saved headline requires 10 timed dictations and 100 measured words. Untimed history is excluded.",16,muted));

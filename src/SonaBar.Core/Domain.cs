@@ -69,6 +69,12 @@ public sealed record Hotkey(uint Modifiers, uint Key)
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 5;
+    public bool VibeCodingEnabled {get;set;}
+    public bool VibeCodingAutomatic {get;set;}=true;
+    public bool VibeCodingFiles {get;set;}=true;
+    public bool VibeCodingSymbols {get;set;}=true;
+    public string VibeCodingApps {get;set;}="Codex.exe;Code.exe;devenv.exe;Cursor.exe;WindowsTerminal.exe";
+    public bool VibeActive(string app)=>VibeCodingEnabled&&(!VibeCodingAutomatic||(VibeCodingApps??"").Split(';',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).Contains(app,StringComparer.OrdinalIgnoreCase));
     public bool Onboarded { get; set; }
     public string Language { get; set; } = "auto";
     public string SpeechModel { get; set; } = "small";

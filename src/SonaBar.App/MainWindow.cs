@@ -348,6 +348,7 @@ public sealed partial class MainWindow : ThemedWindow
             "Overview"=>"Private, offline speech to text. Your words stay on this PC.",
             "General"=>"Appearance, startup and shortcuts.",
             "Mini"=>"A quiet companion for local dictation.",
+            "Vibe Coding"=>"Private workspace vocabulary, on your terms.",
             "Dictation"=>"Make speech recognition work your way.",
             "Writing"=>"Local rewriting, translation and selected-text actions.",
             "Models"=>"Manage the local engines behind your workflow.",
@@ -370,7 +371,7 @@ public sealed partial class MainWindow : ThemedWindow
         };
         UIElement destination = name switch
         {
-            "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
+            "Vibe Coding"=>VibeCodingPage(), "Mini"=>MiniWorkspace(), "Welcome" => Welcome(), "Overview" => DesktopHome(), "General" => General(), "Dictation" => Dictation(), "Writing" => WritingTools(), "Models" => Models(), "Languages" => LanguagePage(), "Audio" => AudioPage(), "Shortcuts" => Shortcuts(), "Custom Words" => CustomWords(), "Snippets" => Snippets(), "Applications" => Applications(), "History" => History(), "Statistics" => DesktopInsights(), "Privacy" => Privacy(), "Advanced" => Advanced(), "Debug" => Debug(), "About" => About(), "Help" => Help(), "Files" => Files(), "Meetings" => Meetings(), _ => Overview()
         };
         pageScroll.VerticalScrollBarVisibility=InSettingsWorkspace(name)?ScrollBarVisibility.Disabled:ScrollBarVisibility.Auto;
         page.Content=InSettingsWorkspace(name)?SettingsWorkspace(name,destination):destination;

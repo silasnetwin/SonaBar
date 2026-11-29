@@ -116,3 +116,8 @@ FEATURE_PARITY.md maps implemented/partial/pending scope across the whole reques
 ## Milestone B scope — 28 November 2026
 
 See INSIGHTS_MILESTONE_B.md. Fine-grained correction categories remain unmeasured: changed-output count is explicit. Parakeet has no reliable language ID; dated language/stage metadata begins with this upgrade. No historical timing reconstruction. Highlights physical clipboard paste, native file-picker interaction, mixed-DPI/high-contrast and prior A physical dictation gates are not claimed by automated rendering tests. Tests used isolated scripted/empty stores; no new natural-speech benchmark or user transcripts. C–E remain deferred.
+
+
+## Milestone C checkpoint — 29 November 2026
+
+See VIBE_CODING_MILESTONE.md. One local Git workspace, bounded lexical declarations and explicit snapshots; no continuous index, full compiler parser, direct Codex/Cursor/Visual Studio protocol or file tagging. Identical size/timestamp may require metadata change before incremental reparse. Ambiguous names/ordinary prose/marker-free concatenated times are deliberately preserved. VS Code host/provider and contract tests passed, but a complete physical interactive pairing/export/import and spoken coding insertion walkthrough remains manual. Physical caret/clipboard/high-contrast/mixed-DPI gates remain. No ASR/end-to-end resource claim follows from microbenchmarks. Pairing files are private same-user credentials; never publish/share them. D/E/homeserver remain deferred.

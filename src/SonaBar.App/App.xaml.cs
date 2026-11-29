@@ -154,6 +154,7 @@ public partial class App : Application
         }
         if (e.Args.Contains("--smoke-test"))
         {
+            if(e.Args.Contains("--milestone-c")){await CodingQa.RunAsync(window,controller,Brand.DataRoot);await InsightsQa.RunAsync(window,controller,Brand.DataRoot);Quit();return;}
             if(e.Args.Contains("--milestone-b")){await InsightsQa.RunAsync(window,controller,Brand.DataRoot,!e.Args.Contains("--milestone-b-empty"));Quit();return;}
             if(e.Args.Contains("--smoke-home-data"))
             {

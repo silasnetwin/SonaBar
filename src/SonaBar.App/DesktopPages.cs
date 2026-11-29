@@ -68,7 +68,7 @@ public sealed partial class MainWindow
 
     private static readonly (string Label,string Key)[] SettingsDestinations=
     [
-        ("General","General"),("SonaBar Mini","Mini"),("Dictation","Dictation"),("Audio & feedback","Audio"),("Shortcuts","Shortcuts"),
+        ("General","General"),("SonaBar Mini","Mini"),("Vibe Coding","Vibe Coding"),("Dictation","Dictation"),("Audio & feedback","Audio"),("Shortcuts","Shortcuts"),
         ("Speech & writing models","Models"),("Languages","Languages"),("Applications","Applications"),
         ("Privacy & history","Privacy"),("Performance","Advanced"),("Diagnostics","Debug"),
         ("File transcription","Files"),("Saved history","History"),("About","About"),("Help","Help")
