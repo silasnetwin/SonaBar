@@ -270,6 +270,10 @@ git submodule update --init --recursive
 
 Der Release-Build schreibt `dist/SonaBar-Portable-x64.zip`, `dist/SonaBar-Setup-x64.exe` und `dist/SHA256SUMS.txt`. Er lädt außerdem die gepinnte CPython-Laufzeit und die Qwen-Python-Abhängigkeiten nach `dist/SonaBar/qwen`; die Qwen-Modellgewichte bleiben ein separater, geprüfter Download.
 
+### Letzter lokaler Build
+
+Für die zuletzt gebaute Entwicklungsversion startet `dist/SonaBar/SonaBar.App.exe`. Sie verwendet weiterhin die bestehenden lokalen Einstellungen, das Wörterbuch und den Verlauf unter `%LOCALAPPDATA%\SilasNet\SonaBar2Development`. Der portable ZIP und der Installer sind nicht signiert; vor einer Verteilung die SHA-256-Datei prüfen und die Anwendung in ChatGPT, Chrome, Codex und Notepad manuell mit einem leeren Textfeld testen. SonaBar lehnt Passwortfelder, Browser-Adressleisten und nicht sicher prüfbare Ziele bewusst ab.
+
 ### Nativer Inferenz-Check
 
 ```powershell

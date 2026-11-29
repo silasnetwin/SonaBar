@@ -79,6 +79,14 @@ public sealed class InsertionVerificationTests
     }
 
     [Fact]
+    public void ChromiumComposerWithCaretIsAcceptedWhenAccessibilityOmitsKeyboardFocus()
+    {
+        Assert.True(TextInsertionService.IsFocusedEditableCandidate(false, true, "ProseMirror ProseMirror-focused"));
+        Assert.False(TextInsertionService.IsFocusedEditableCandidate(false, false, "ProseMirror ProseMirror-focused"));
+        Assert.False(TextInsertionService.IsFocusedEditableCandidate(false, true, "ProseMirror"));
+    }
+
+    [Fact]
     public void CompatibilityModeAcceptsOpaqueGameTargets()
     {
         Assert.True(TextInsertionService.CanAssumeOpaqueDelivery(InsertionStrategy.Compatibility, false));

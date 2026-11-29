@@ -236,23 +236,27 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             var condition=new AndCondition(
                 new PropertyCondition(AutomationElement.ControlTypeProperty,type),
                 new PropertyCondition(AutomationElement.IsEnabledProperty,true),
-                new PropertyCondition(AutomationElement.IsPasswordProperty,false),
-                new PropertyCondition(AutomationElement.IsKeyboardFocusableProperty,true));
+                new PropertyCondition(AutomationElement.IsPasswordProperty,false));
             var candidates=window.FindAll(TreeScope.Descendants,condition);
             for(var index=0;index<candidates.Count;index++)
             {
                 var candidate=candidates[index];
                 if(IsBrowserChrome(candidate))continue;
                 if(!IsEditableElement(candidate))continue;
-                if(candidate.Current.HasKeyboardFocus)return candidate;
-                if(candidate.TryGetCurrentPattern(TextPattern.Pattern,out var pattern) && pattern is TextPattern text &&
-                   text.GetSelection().Length>0 && candidate.Current.ClassName.Contains("focused",StringComparison.OrdinalIgnoreCase))return candidate;
+                // Chromium can report an active contenteditable as non-keyboard-focusable
+                // while it still exposes a caret and its focused CSS class. This is a safe
+                // fallback: it remains in the active window, is non-password/editable, and
+                // must expose a current caret or selection before we accept it.
+                var hasCaretOrSelection=candidate.TryGetCurrentPattern(TextPattern.Pattern,out var pattern) && pattern is TextPattern text && text.GetSelection().Length>0;
+                if(IsFocusedEditableCandidate(candidate.Current.HasKeyboardFocus,hasCaretOrSelection,candidate.Current.ClassName))return candidate;
             }
         }
         catch(ElementNotAvailableException) { }
         catch(InvalidOperationException) { }
         return null;
     }
+    internal static bool IsFocusedEditableCandidate(bool hasKeyboardFocus,bool hasCaretOrSelection,string className) =>
+        hasKeyboardFocus || (hasCaretOrSelection && className.Contains("focused",StringComparison.OrdinalIgnoreCase));
     private static (string Name,string Class,string Type) ElementIdentity(AutomationElement? element)
     {
         if(element is null)return ("","","");
