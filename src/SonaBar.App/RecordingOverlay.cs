@@ -243,9 +243,12 @@ public sealed class Waveform : FrameworkElement
     }
     protected override void OnRender(DrawingContext context)
     {
-        var shade=(byte)Math.Round(255-95*processingMix);
-        processingBrush.Color=Color.FromRgb(shade,shade,shade);
-        var brush=processing?processingBrush:Brushes.White;
+        var accent=(TryFindResource("OverlayAccent") as SolidColorBrush)?.Color ?? Colors.Cyan;
+        processingBrush.Color=Color.FromRgb(
+            (byte)Math.Round(accent.R+(180-accent.R)*processingMix),
+            (byte)Math.Round(accent.G+(205-accent.G)*processingMix),
+            (byte)Math.Round(accent.B+(211-accent.B)*processingMix));
+        var brush=processing?processingBrush:(TryFindResource("OverlayAccent") as System.Windows.Media.Brush ?? Brushes.Cyan);
         const double minimumHeight=2,barWidth=2;
         var width=RenderSize.Width>0?RenderSize.Width:Width;
         var heightLimit=RenderSize.Height>0?RenderSize.Height:Height;

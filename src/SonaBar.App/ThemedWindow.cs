@@ -5,6 +5,14 @@ public class ThemedWindow : Window
 {
     public ThemedWindow()
     {
+        // Keep a real window icon in native captions and Alt+Tab; do not remove the icon slot.
+        var mascotIcon = new System.Windows.Media.Imaging.BitmapImage();
+        mascotIcon.BeginInit();
+        mascotIcon.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+        mascotIcon.UriSource = new Uri("pack://application:,,,/SonaBar.App;component/Assets/SonaBar-Mascot.ico", UriKind.Absolute);
+        mascotIcon.EndInit();
+        mascotIcon.Freeze();
+        Icon = mascotIcon;
         SetResourceReference(StyleProperty,"AppWindow");
         SourceInitialized+=(_,_)=>Theme.ApplyWindow(this);
     }

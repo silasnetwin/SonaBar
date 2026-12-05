@@ -38,6 +38,7 @@ internal static class Ui
         else path.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, foreground);
         return path;
     }
+    /* OLD SONABAR BRANDING — PRESERVED
     /// <summary>The product mark, clipped to a circle for the custom title bar.</summary>
     internal static Border Logo(double size = 32)
     {
@@ -62,6 +63,27 @@ internal static class Ui
             ClipToBounds = true,
             Child = image
         };
+    }
+    */
+    /// <summary>The mascot, shown without cropping and with its original proportions.</summary>
+    internal static Border Logo(double size = 32)
+    {
+        var source = new BitmapImage();
+        source.BeginInit();
+        source.CacheOption = BitmapCacheOption.OnLoad;
+        source.UriSource = new Uri("pack://application:,,,/SonaBar.App;component/Assets/SonaBar-Mascot.png", UriKind.Absolute);
+        source.EndInit();
+        source.Freeze();
+        var image = new System.Windows.Controls.Image
+        {
+            Source = source,
+            Stretch = Stretch.Uniform,
+            Width = size,
+            Height = size,
+            SnapsToDevicePixels = true
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        return new Border { Width = size, Height = size, Child = image };
     }
     internal static TextBlock Text(string text, double size = 14, bool muted = false) { var block = new TextBlock { Text = text, FontSize = size, FontWeight=size>=16?FontWeights.SemiBold:FontWeights.Normal, Margin = new Thickness(0,0,0,8), LineHeight = size * 1.35 }; if(muted) block.SetResourceReference(TextBlock.ForegroundProperty,"TextSecondary"); return block; }
     internal static Button Button(string text, Action action, bool primary = false)

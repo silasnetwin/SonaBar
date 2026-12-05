@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Threading;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Automation.Text;
@@ -12,26 +13,49 @@ public sealed record SelectedPassage(InsertionTarget Target,string Text);
 public sealed record InsertionReceipt(InsertionTarget Target,string Inserted,string Replaced,TextPatternRange? Range, bool WholeEmptyField);
 public sealed class ClipboardService
 {
+    private readonly object gate = new();
+    private static readonly SemaphoreSlim TransactionGate = new(1, 1);
     private DataObject? publishedSnapshot;
     private uint publishedSequence;
 
+    internal async Task<IDisposable> EnterTransactionAsync(CancellationToken token = default)
+    {
+        await TransactionGate.WaitAsync(token).ConfigureAwait(false);
+        return new TransactionLease(TransactionGate);
+    }
+
+    private sealed class TransactionLease(SemaphoreSlim gate) : IDisposable
+    {
+        private int disposed;
+        public void Dispose() { if (Interlocked.Exchange(ref disposed, 1) == 0) gate.Release(); }
+    }
+
     public DataObject Capture()
     {
-        var sequence=Native.GetClipboardSequenceNumber();
-        if(publishedSnapshot is not null && sequence==publishedSequence) return Copy(publishedSnapshot);
-        publishedSnapshot=null;
-        var source=Clipboard.GetDataObject();
-        var copy=Copy(source,true);
-        if(sequence!=Native.GetClipboardSequenceNumber()) throw new InvalidOperationException("The clipboard changed while it was being preserved. Try dictating again.");
-        return copy;
+        lock (gate)
+        {
+            var sequence = Native.GetClipboardSequenceNumber();
+            if (publishedSnapshot is not null && sequence == publishedSequence) return Copy(publishedSnapshot);
+            publishedSnapshot = null;
+            var source = Clipboard.GetDataObject();
+            var copy = Copy(source, true);
+            if (sequence != Native.GetClipboardSequenceNumber())
+                throw new InvalidOperationException("The clipboard changed while it was being preserved. Try dictating again.");
+            return copy;
+        }
     }
-    private static DataObject Copy(System.Windows.Forms.IDataObject? source,bool nativeRichText=false)
+
+    private static DataObject Copy(System.Windows.Forms.IDataObject? source, bool nativeRichText = false)
     {
         var copy = new DataObject();
         if (source is null) return copy;
         foreach (var format in source.GetFormats(false))
         {
-            var value = nativeRichText && format==DataFormats.UnicodeText ? ClipboardPublisher.ReadUnicodeText() : nativeRichText && format==DataFormats.FileDrop ? ClipboardPublisher.ReadFiles() : nativeRichText && format==DataFormats.Bitmap ? ClipboardPublisher.ReadBitmap() : nativeRichText && (format==DataFormats.Html||format==DataFormats.Rtf) ? new MemoryStream(ClipboardPublisher.ReadRichBytes(format)) : source.GetData(format, false);
+            var value = nativeRichText && format == DataFormats.UnicodeText ? ClipboardPublisher.ReadUnicodeText()
+                : nativeRichText && format == DataFormats.FileDrop ? ClipboardPublisher.ReadFiles()
+                : nativeRichText && format == DataFormats.Bitmap ? ClipboardPublisher.ReadBitmap()
+                : nativeRichText && (format == DataFormats.Html || format == DataFormats.Rtf) ? new MemoryStream(ClipboardPublisher.ReadRichBytes(format))
+                : source.GetData(format, false);
             if (value is null) continue;
             object clone = value switch
             {
@@ -44,30 +68,92 @@ public sealed class ClipboardService
                 _ when value.GetType().IsValueType => value,
                 _ => throw new InvalidOperationException("This application's clipboard format cannot be safely preserved. Choose Unicode insertion or Replace clipboard in Settings.")
             };
-            if(clone is System.Drawing.Image bitmap)copy.SetImage(bitmap);else copy.SetData(format, false, clone);
+            if (clone is System.Drawing.Image bitmap) copy.SetImage(bitmap); else copy.SetData(format, false, clone);
         }
         return copy;
     }
+
     public void Restore(DataObject data) => SetDataObject(data);
-    public string Text() => ClipboardPublisher.ReadUnicodeText();
-    public uint SetText(string text)
+    public string Text() { lock (gate) return ClipboardPublisher.ReadUnicodeText(); }
+
+    public uint SetText(string text) => SetText(text, null);
+
+    internal uint SetText(string text, DataObject? recovery)
     {
-        SetDataObject(new DataObject(DataFormats.UnicodeText,text));
-        return Native.GetClipboardSequenceNumber();
+        lock (gate)
+        {
+            var snapshot = new DataObject(DataFormats.UnicodeText, text);
+            return Publish(snapshot, null, recovery);
+        }
     }
-    public void RestoreIfUnchanged(DataObject data, uint sequence) { if (Native.GetClipboardSequenceNumber() == sequence) Restore(data); }
+
+    public bool RestoreIfUnchanged(DataObject data, uint sequence)
+    {
+        lock (gate)
+        {
+            var snapshot = Copy(data);
+            var result = TryPublishInternal(snapshot, sequence, snapshot);
+            return result switch
+            {
+                ClipboardWriteResult.Published => true,
+                ClipboardWriteResult.SequenceMismatch => false,
+                ClipboardWriteResult.UnsupportedFormats => throw new InvalidOperationException("The clipboard could not be safely restored because its formats cannot be published atomically."),
+                _ => false
+            };
+        }
+    }
+
     private void SetDataObject(DataObject data)
     {
-        var snapshot=Copy(data);
-        ExternalException? last=null;
-        // Windows clipboard ownership is transiently contended by shell integrations and target
-        // applications. Retrying here protects the user's previous clipboard after a paste.
-        for(var attempt=0;attempt<8;attempt++)
+        lock (gate)
         {
-            try { if(!ClipboardPublisher.TryPublish(snapshot))Clipboard.SetDataObject(snapshot,true,5,40); publishedSequence=Native.GetClipboardSequenceNumber();publishedSnapshot=snapshot;return; }
-            catch(ExternalException error) { last=error; Thread.Sleep(40*(attempt+1)); }
+            Publish(Copy(data), null, null);
         }
-        throw new InvalidOperationException("Windows kept the clipboard busy, so SonaBar could not safely restore it.",last);
+    }
+
+    private uint Publish(DataObject snapshot, uint? expectedSequence, DataObject? recovery)
+    {
+        ExternalException? last = null;
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            try
+            {
+                var result = TryPublishInternal(snapshot, expectedSequence, recovery);
+                if (result == ClipboardWriteResult.Published) return publishedSequence;
+                if (result == ClipboardWriteResult.SequenceMismatch) return Native.GetClipboardSequenceNumber();
+                if (result == ClipboardWriteResult.UnsupportedFormats)
+                {
+                    if (expectedSequence.HasValue)
+                        throw new InvalidOperationException("The clipboard could not be safely restored because its formats cannot be published atomically.");
+                    Clipboard.SetDataObject(snapshot, true, 5, 40);
+                    publishedSnapshot = Copy(snapshot);
+                    publishedSequence = Native.GetClipboardSequenceNumber();
+                    return publishedSequence;
+                }
+                return publishedSequence;
+            }
+            catch (ExternalException error)
+            {
+                last = error;
+                Thread.Sleep(40 * (attempt + 1));
+            }
+        }
+        throw new InvalidOperationException("Windows kept the clipboard busy, so SonaBar could not safely restore it.", last);
+    }
+
+    private ClipboardWriteResult TryPublishInternal(DataObject snapshot, uint? expectedSequence, DataObject? recovery)
+    {
+        var result = ClipboardPublisher.TryPublish(snapshot, expectedSequence, recovery);
+        if (result == ClipboardWriteResult.Published)
+        {
+            publishedSnapshot = Copy(snapshot);
+            publishedSequence = Native.GetClipboardSequenceNumber();
+        }
+        else if (result == ClipboardWriteResult.SequenceMismatch)
+        {
+            publishedSnapshot = null;
+        }
+        return result;
     }
 }
 public sealed class TextInsertionService(ClipboardService clipboard) : IDisposable
@@ -142,6 +228,9 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     /// <summary>True when the paste was sent to an opaque target that Windows cannot read back.</summary>
     public bool LastDeliveryAssumed {get;private set;}
     public string LastDeliveryStatus {get;private set;} = "Text inserted";
+    public string LastClipboardRestoreStatus {get;private set;} = "not_applicable";
+    /// <summary>Separate from text delivery: clipboard restore outcome for the last insertion attempt.</summary>
+    public string? LastClipboardRestoreError {get;private set;}
     public void ForgetReceipt()=>LastReceipt=null;
     /// <summary>
     /// Reads the focused field. The inspection runs on a dedicated automation thread with a
@@ -528,21 +617,45 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             var value = string.Join("", selected.Select(r => r.GetText(-1)));
             if (value.Length > 0) return value;
         }
-        var previous = clipboard.Capture(); uint sequence = Native.GetClipboardSequenceNumber();
-        await FocusAsync(target);
-        await EnsureInputFocusAsync(target);
-        Native.Chord(0x43);
-        for (var i = 0; i < 20 && Native.GetClipboardSequenceNumber() == sequence; i++) await Task.Delay(25);
-        var changed = Native.GetClipboardSequenceNumber();
-        if (changed == sequence) throw new InvalidOperationException("No selected text was found. Select some text first.");
-        try { var text = clipboard.Text(); if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("The selection does not contain text."); return text; }
-        finally { clipboard.RestoreIfUnchanged(previous, changed); }
+        using var clipboardTransaction = await clipboard.EnterTransactionAsync().ConfigureAwait(false);
+        var previous = clipboard.Capture();
+        var sequence = Native.GetClipboardSequenceNumber();
+        uint changed = sequence;
+        try
+        {
+            await FocusAsync(target);
+            await EnsureInputFocusAsync(target);
+            Native.Chord(0x43);
+            for (var i = 0; i < 20 && Native.GetClipboardSequenceNumber() == sequence; i++) await Task.Delay(25);
+            changed = Native.GetClipboardSequenceNumber();
+            if (changed == sequence) throw new InvalidOperationException("No selected text was found. Select some text first.");
+            var text = clipboard.Text();
+            if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("The selection does not contain text.");
+            return text;
+        }
+        finally
+        {
+            try
+            {
+                var restored = clipboard.RestoreIfUnchanged(previous, changed);
+                LastClipboardRestoreStatus = restored ? "restored" : "skipped_foreign_clipboard";
+                LastClipboardRestoreError = null;
+            }
+            catch (Exception error)
+            {
+                LastClipboardRestoreStatus = "failed";
+                LastClipboardRestoreError = error.Message;
+                System.Diagnostics.Debug.WriteLine(error);
+            }
+        }
     }
     public async Task<string> InsertAsync(InsertionTarget target, string text, ApplicationProfile profile, ClipboardMode mode, CancellationToken token,Action<string>? phase=null,Action<string>? diagnostic=null,SelectedPassage? expectedSelection=null)
     {
         LastReceipt=null;
         LastDeliveryAssumed=false;
         LastDeliveryStatus="Text inserted";
+        LastClipboardRestoreStatus="not_applicable";
+        LastClipboardRestoreError=null;
         if(expectedSelection is not null)
             target=target with
             {
@@ -553,6 +666,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         var restoreCaret=restoreCaretOnInsert;
         restoreCaretOnInsert=false;
         token.ThrowIfCancellationRequested();
+        using var clipboardTransaction = await clipboard.EnterTransactionAsync(token).ConfigureAwait(false);
         diagnostic?.Invoke("delivery=start;"+DescribeTarget(target));
         if (!Native.IsWindow(target.Window))
         {
@@ -628,6 +742,7 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         if (!inserted&&!preferClipboard&&profile.Strategy == InsertionStrategy.Automatic && target.Element!.TryGetCurrentPattern(ValuePattern.Pattern, out var value) && value is ValuePattern vp && !vp.Current.IsReadOnly && vp.Current.Value.Length == 0)
         {
             diagnostic?.Invoke("backend=uia_value;attempted=true");
+            var noFallbackAfterAttempt=false;
             try
             {
                 vp.SetValue(text);
@@ -637,25 +752,86 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 var confirmed=false;
                 for(var attempt=0;attempt<12;attempt++)
                 {
-                    token.ThrowIfCancellationRequested();
+                    if(token.IsCancellationRequested)
+                    {
+                        var cancelAfter=InspectableText(target);
+                        if(cancelAfter is not null&&ConfirmedChange(cancelAfter,text,beforeText))
+                        {
+                            inserted=true;wholeEmptyField=true;
+                            diagnostic?.Invoke("backend=uia_value;result=verified_after_cancellation");
+                            break;
+                        }
+                        token.ThrowIfCancellationRequested();
+                    }
                     if(vp.Current.Value==text){confirmed=true;break;}
                     var after=InspectableText(target);
                     if(after is not null&&ConfirmedChange(after,text,beforeText)){confirmed=true;break;}
                     await Task.Delay(25,token);
                 }
-                if(!confirmed)
+                if(inserted) { }
+                else if(confirmed)
+                {
+                    inserted=true;wholeEmptyField=true;
+                    diagnostic?.Invoke("backend=uia_value;result=verified_exact");
+                }
+                else
                 {
                     var after=InspectableText(target);
-                    if(after is null||beforeText is null||NormalizeText(after)==NormalizeText(beforeText))
-                        throw new InvalidOperationException("Windows did not confirm that the text was inserted.");
-                    diagnostic?.Invoke("backend=uia_value;result=changed_unverified");
+                    var disposition=EvaluateInsertionAttempt(after,text,beforeText);
+                    if(disposition==InsertionAttemptDisposition.Confirmed)
+                    {
+                        inserted=true;wholeEmptyField=true;
+                        diagnostic?.Invoke("backend=uia_value;result=verified_after_inspection");
+                    }
+                    else
+                    {
+                        noFallbackAfterAttempt=true;
+                        diagnostic?.Invoke(disposition==InsertionAttemptDisposition.UnconfirmedChanged
+                            ? "backend=uia_value;result=changed_unverified;reason=no_blind_retry"
+                            : "backend=uia_value;result=unchanged_unconfirmed;reason=no_blind_retry");
+                        throw new InvalidOperationException("SonaBar could not confirm that the destination accepted the text. Your text is ready to copy.");
+                    }
                 }
-                else diagnostic?.Invoke("backend=uia_value;result=verified_exact");
-                inserted=true;wholeEmptyField=true;
+            }
+            catch(OperationCanceledException)
+            {
+                try
+                {
+                    var cancelAfter=InspectableText(target);
+                    if(cancelAfter is not null && ConfirmedChange(cancelAfter,text,beforeText))
+                    {
+                        inserted=true;wholeEmptyField=true;
+                        diagnostic?.Invoke("backend=uia_value;result=verified_after_cancellation");
+                    }
+                    else throw;
+                }
+                catch(OperationCanceledException) { throw; }
+                catch(Exception error)
+                {
+                    System.Diagnostics.Debug.WriteLine(error);
+                    throw new OperationCanceledException(token);
+                }
             }
             catch(Exception error) when (error is not OperationCanceledException)
             {
-                diagnostic?.Invoke($"backend=uia_value;result=not_confirmed;exception={error.GetType().Name};fallback=continue");
+                if(noFallbackAfterAttempt) throw;
+                string? after=null;
+                try { after = InspectableText(target); } catch { }
+                var disposition = EvaluateInsertionAttempt(after, text, beforeText);
+                if (disposition == InsertionAttemptDisposition.Confirmed)
+                {
+                    inserted=true;wholeEmptyField=true;
+                    diagnostic?.Invoke($"backend=uia_value;result=verified_after_exception;exception={error.GetType().Name}");
+                }
+                else if (disposition == InsertionAttemptDisposition.UnconfirmedChanged)
+                {
+                    diagnostic?.Invoke($"backend=uia_value;result=exception_unconfirmed_changed;exception={error.GetType().Name};reason=no_blind_retry");
+                    throw new InvalidOperationException("SonaBar could not confirm that the destination accepted the text. Your text is ready to copy.", error);
+                }
+                else
+                {
+                    diagnostic?.Invoke($"backend=uia_value;result=not_confirmed;exception={error.GetType().Name};fallback=continue");
+                }
             }
         }
         if (!inserted && !preferClipboard && (profile.Strategy == InsertionStrategy.Unicode||profile.Strategy==InsertionStrategy.Automatic&&text.Length<=2000&&IsEditable(target)&&HasInspectableTextPattern(target)))
@@ -663,8 +839,33 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             diagnostic?.Invoke("backend=sendinput_unicode;attempted=true");
             await EnsureInputFocusAsync(target,diagnostic,restoreCaret);
             target=await RestoreExpectedSelectionAsync(target,diagnostic,token);
-            await Native.UnicodeAsync(text,token);
-            var confirmation=await ConfirmDeliveryAsync(target,text,beforeText,token);
+            DeliveryConfirmation confirmation;
+            try
+            {
+                await Native.UnicodeAsync(text,token);
+                confirmation=await ConfirmDeliveryAsync(target,text,beforeText,token);
+            }
+            catch(OperationCanceledException)
+            {
+                var cancelAfter=InspectableText(target);
+                if(cancelAfter is not null && ConfirmedChange(cancelAfter,text,beforeText))
+                {
+                    inserted=true;
+                    diagnostic?.Invoke("backend=sendinput_unicode;result=verified_after_cancellation");
+                    confirmation=DeliveryConfirmation.Confirmed;
+                }
+                else
+                {
+                    var partialAfter=InspectableText(target);
+                    var coverage=partialAfter is null?0:InsertedCoverage(partialAfter,text,beforeText);
+                    if(coverage>0)
+                    {
+                        diagnostic?.Invoke($"backend=sendinput_unicode;result=cancelled_after_attempt;partial_coverage={coverage};reason=not_confirmed");
+                        throw new InvalidOperationException("SonaBar could not confirm that the destination accepted the text before cancellation. Your text is ready to copy.");
+                    }
+                    throw;
+                }
+            }
             if(confirmation==DeliveryConfirmation.Confirmed)
             {
                 inserted=true;
@@ -698,9 +899,10 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
             var reason=preferClipboard?";reason=composer_target":partialDetected?";reason=partial_sendinput":"";
             diagnostic?.Invoke("backend=clipboard_paste;attempted=true;preserve="+(mode==ClipboardMode.Preserve)+reason);
             var previous = mode == ClipboardMode.Preserve ? clipboard.Capture() : null;
-            var sequence = clipboard.SetText(text);
+            uint sequence = Native.GetClipboardSequenceNumber();
             try
             {
+                sequence = clipboard.SetText(text, previous);
                 await EnsureInputFocusAsync(target,diagnostic,restoreCaret);
                 target=await RestoreExpectedSelectionAsync(target,diagnostic,token);
                 if(partialDetected)
@@ -712,8 +914,24 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                     await Task.Delay(60,token);
                 }
                 Native.Chord(0x56);
-                var confirmation=await ConfirmDeliveryAsync(target,text,beforeText,token);
-                if(confirmation==DeliveryConfirmation.Confirmed)
+                DeliveryConfirmation confirmation;
+                try { confirmation=await ConfirmDeliveryAsync(target,text,beforeText,token); }
+                catch(OperationCanceledException)
+                {
+                    var cancelAfter=InspectableText(target);
+                    if(cancelAfter is not null && ConfirmedChange(cancelAfter,text,beforeText))
+                    {
+                        inserted=true;
+                        diagnostic?.Invoke("backend=clipboard_paste;result=verified_after_cancellation");
+                        confirmation=DeliveryConfirmation.Confirmed;
+                    }
+                    else
+                    {
+                        diagnostic?.Invoke("backend=clipboard_paste;result=cancelled_after_attempt;reason=not_confirmed");
+                        throw new InvalidOperationException("SonaBar could not confirm that the destination accepted the text before cancellation. Your text is ready to copy.");
+                    }
+                }
+                if(confirmation==DeliveryConfirmation.Confirmed && !inserted)
                 {
                     inserted=true;
                     diagnostic?.Invoke("backend=clipboard_paste;result=verified");
@@ -738,11 +956,6 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                 }
                 else if(confirmation==DeliveryConfirmation.Opaque)
                 {
-                    // Some editors and game overlays expose no readable text at all. The
-                    // paste shortcut was delivered to the focused window; failing here would
-                    // only report a false error after a successful paste. Compatibility is
-                    // opt-in for opaque game windows, while editable fields keep the
-                    // existing automatic behavior.
                     var editable=IsEditable(target);
                     if(!CanAssumeOpaqueDelivery(profile.Strategy,editable))
                     {
@@ -761,7 +974,26 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
                     throw new InvalidOperationException("SonaBar could not confirm that the destination accepted the text. Your text is ready to copy.");
                 }
             }
-            finally { if (previous is not null) clipboard.RestoreIfUnchanged(previous, sequence); }
+            finally
+            {
+                if (previous is not null)
+                {
+                    try
+                    {
+                        var restored = clipboard.RestoreIfUnchanged(previous, sequence);
+                        LastClipboardRestoreStatus = restored ? "restored" : "skipped_foreign_clipboard";
+                        LastClipboardRestoreError = null;
+                        diagnostic?.Invoke(restored ? "clipboard_restore=restored" : "clipboard_restore=skipped_foreign_clipboard");
+                    }
+                    catch (Exception error)
+                    {
+                        LastClipboardRestoreStatus = "failed";
+                        LastClipboardRestoreError = error.Message;
+                        System.Diagnostics.Debug.WriteLine(error);
+                        diagnostic?.Invoke("clipboard_restore=failed;exception="+error.GetType().Name);
+                    }
+                }
+            }
         }
         if (profile.PressEnter) { token.ThrowIfCancellationRequested(); Native.SendKey(13); Native.SendKey(13, true); }
         if(!profile.PressEnter)
@@ -792,17 +1024,43 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
         diagnostic?.Invoke("backend=clipboard_paste;attempted=true;preserve="+(mode==ClipboardMode.Preserve)+";reason=no_uia_target");
         await FocusWindowAsync(target,diagnostic); phase?.Invoke("T9"); token.ThrowIfCancellationRequested();
         var previous=mode==ClipboardMode.Preserve?clipboard.Capture():null;
-        var sequence=clipboard.SetText(text);
+        uint sequence=Native.GetClipboardSequenceNumber();
+        var pasteSent=false;
         try
         {
+            sequence=clipboard.SetText(text,previous);
             await EnsureInputFocusAsync(target,diagnostic);
             Native.Chord(0x56);
+            pasteSent=true;
             // The target reads the clipboard asynchronously. Keep the text there long
             // enough to be consumed before restoring the user's previous clipboard.
-            await Task.Delay(300,token);
+            try { await Task.Delay(300,token); }
+            catch(OperationCanceledException) when (pasteSent)
+            {
+                diagnostic?.Invoke("backend=clipboard_paste;result=assumed;reason=cancelled_after_paste_sent");
+            }
         }
-        finally { if(previous is not null) clipboard.RestoreIfUnchanged(previous,sequence); }
-        if(profile.PressEnter){token.ThrowIfCancellationRequested();Native.SendKey(13);Native.SendKey(13,true);}
+        finally
+        {
+            if(previous is not null)
+            {
+                try
+                {
+                    var restored = clipboard.RestoreIfUnchanged(previous,sequence);
+                    LastClipboardRestoreStatus = restored ? "restored" : "skipped_foreign_clipboard";
+                    LastClipboardRestoreError = null;
+                    diagnostic?.Invoke(restored ? "clipboard_restore=restored" : "clipboard_restore=skipped_foreign_clipboard");
+                }
+                catch (Exception error)
+                {
+                    LastClipboardRestoreStatus = "failed";
+                    LastClipboardRestoreError = error.Message;
+                    System.Diagnostics.Debug.WriteLine(error);
+                    diagnostic?.Invoke("clipboard_restore=failed;exception="+error.GetType().Name);
+                }
+            }
+        }
+        if(profile.PressEnter && !token.IsCancellationRequested){Native.SendKey(13);Native.SendKey(13,true);}
         LastDeliveryAssumed=true;
         LastDeliveryStatus="Paste sent — check the app/target";
         diagnostic?.Invoke("backend=clipboard_paste;result=assumed;reason=opaque_target_without_uia");
@@ -1204,6 +1462,15 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     }
     private static string NormalizeText(string value)=>value.Replace("\r\n","\n").Replace('\r','\n').Trim();
     private static string CollapseWhitespace(string value)=>string.Join(' ',value.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries));
+    internal enum InsertionAttemptDisposition { Confirmed, Unchanged, UnconfirmedChanged }
+
+    internal static InsertionAttemptDisposition EvaluateInsertionAttempt(string? after, string inserted, string? before)
+    {
+        if (after is not null && ConfirmedChange(after, inserted, before)) return InsertionAttemptDisposition.Confirmed;
+        if (after is null || before is null) return InsertionAttemptDisposition.UnconfirmedChanged;
+        return NormalizeText(after) == NormalizeText(before) ? InsertionAttemptDisposition.Unchanged : InsertionAttemptDisposition.UnconfirmedChanged;
+    }
+
     internal static bool ConfirmedChange(string after,string inserted,string? before)
     {
         if(string.IsNullOrEmpty(inserted))return false;
@@ -1267,20 +1534,26 @@ public sealed class TextInsertionService(ClipboardService clipboard) : IDisposab
     }
     /// <summary>
     /// Electron, chat and rich-text composers handle a single clipboard paste more
-    /// reliably than a long SendInput Unicode batch. Native edit controls keep the
-    /// faster Unicode path.
+    /// reliably than a long SendInput Unicode batch. OpenCode's standard composer is a
+    /// regular editable field, so it uses Unicode first and retains clipboard as fallback;
+    /// a marked-up rich editor inside OpenCode still selects the clipboard path below.
     /// </summary>
     internal static bool PreferClipboardForTarget(string executable,string className)
     {
         var name=System.IO.Path.GetFileName(executable);
-        if(ComposerExecutables.Contains(name))return true;
         var value=(className??"").ToLowerInvariant();
+        // OpenCode's current composer is a standard editable field rather than one of its
+        // rich-editor implementations. Let UIA verify Unicode input first, with paste as the
+        // existing fallback; class markers still opt genuinely rich editors into clipboard.
+        if(name.Equals("opencode.exe",StringComparison.OrdinalIgnoreCase))
+            return ComposerClassMarkers.Any(marker=>value.Contains(marker,StringComparison.Ordinal));
+        if(ComposerExecutables.Contains(name))return true;
         return ComposerClassMarkers.Any(marker=>value.Contains(marker,StringComparison.Ordinal));
     }
     private static readonly HashSet<string> ComposerExecutables=new(StringComparer.OrdinalIgnoreCase)
     {
         "chrome.exe","msedge.exe","firefox.exe","discord.exe","discordcanary.exe","discordptb.exe","slack.exe","teams.exe","ms-teams.exe",
-        "code.exe","code-insiders.exe","cursor.exe","opencode.exe","chatgpt.exe","notion.exe",
+        "code.exe","code-insiders.exe","cursor.exe","chatgpt.exe","notion.exe",
         "obsidian.exe","element.exe","signal.exe","telegram.exe","whatsapp.exe"
     };
     private static readonly string[] ComposerClassMarkers=

@@ -52,7 +52,7 @@ public sealed class StorageTests : IDisposable
         File.WriteAllText(Path.Combine(directory,"settings.json"),"{\"SchemaVersion\":4,\"Backend\":\"GPU / accelerated\"}");
         var settings=new SettingsStore(directory).Load();
         Assert.Equal(ProcessingDevice.Gpu,settings.ProcessingDevice);
-        Assert.Equal(5,settings.SchemaVersion);
+        Assert.Equal(6,settings.SchemaVersion);
     }
     [Fact] public void ReadableProcessingDeviceNamesLoadWithoutRecovery()
     {
@@ -73,7 +73,8 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(0,settings.MinHoldMs);
     }
     [Fact] public void OldSettingsMigrateWithoutLosingUserData(){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),"{\"Language\":\"de\",\"SpeechModel\":\"base\",\"CustomWords\":[\"Mara\"],\"StoreHistory\":false}");var settings=new SettingsStore(directory).Load();Assert.Equal("small",settings.EffectiveSpeechModel);Assert.Equal("de",settings.Language);Assert.Equal("Mara",Assert.Single(settings.CustomWords));Assert.False(settings.StoreHistory);Assert.Equal("Off",settings.Sounds);Assert.False(settings.ExpandTypedSnippets);}
-    [Fact] public void V2MigrationRemovesLegacySecondShortcutWithoutChangingTheUsersDictationShortcut(){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),"{\"SchemaVersion\":2,\"PlainHotkey\":{\"Modifiers\":2,\"Key\":65},\"EnhancedHotkey\":{\"Modifiers\":6,\"Key\":32}}");var settings=new SettingsStore(directory).Load();Assert.Equal(new Hotkey(2,65),settings.PlainHotkey);Assert.Equal(5,settings.SchemaVersion);}
+    [Fact] public void V2MigrationRemovesLegacySecondShortcutWithoutChangingTheUsersDictationShortcut(){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),"{\"SchemaVersion\":2,\"PlainHotkey\":{\"Modifiers\":2,\"Key\":65},\"EnhancedHotkey\":{\"Modifiers\":6,\"Key\":32}}");var settings=new SettingsStore(directory).Load();Assert.Equal(new Hotkey(2,65),settings.PlainHotkey);Assert.Equal(new Hotkey(3,32),settings.PushToTalkHotkey);Assert.Equal(6,settings.SchemaVersion);}
+    [Fact] public void PushToTalkShortcutMigrationAvoidsExistingUserShortcuts(){Directory.CreateDirectory(directory);File.WriteAllText(Path.Combine(directory,"settings.json"),"{\"SchemaVersion\":5,\"PlainHotkey\":{\"Modifiers\":3,\"Key\":32},\"EditHotkey\":{\"Modifiers\":6,\"Key\":69}}");var settings=new SettingsStore(directory).Load();Assert.NotEqual(settings.PlainHotkey,settings.PushToTalkHotkey);Assert.NotEqual(settings.EditHotkey,settings.PushToTalkHotkey);}
     [Fact] public void ExistingInstallationsKeepTheirChosenProfileInsteadOfAGuess()
     {
         Directory.CreateDirectory(directory);

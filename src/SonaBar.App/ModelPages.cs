@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         var body=new ContentControl(); var step=Ui.Text($"STEP {welcomeStep+1} OF 6",11,true);
         body.Content=welcomeStep switch
         {
-            0=>Ui.Card(Ui.Text("Your voice. Your words.\nYour computer.",34),Ui.Text("A quieter way to write. Speak naturally in your favorite Windows apps, with everything processed on your own computer.",16,true)),
+            0=>WelcomeHero(),
             1=>AudioPage(),
             2=>LanguagePage(),
             3=>Ui.Card(Ui.Text("Choose your starting point",24),Ui.Text("Choose the balance that feels right. Balanced understands natural everyday speech. Your model downloads here once and then works offline.",14,true),Ui.Row(Ui.Button("Fast",()=>{c.Settings.Quality=SpeechQuality.Fast;Navigate("Welcome");}),Ui.Button("Balanced",()=>{c.Settings.Quality=SpeechQuality.Balanced;Navigate("Welcome");}),Ui.Button("Best quality",()=>{c.Settings.Quality=SpeechQuality.Maximum;Navigate("Welcome");})),Ui.Text("Selected: "+c.Settings.Quality),WelcomeDownload()),
@@ -59,6 +59,13 @@ public sealed partial class MainWindow
         };
         var back=Ui.Button("Back",()=>{welcomeStep--;Navigate("Welcome");});back.IsEnabled=welcomeStep>0;
         return Ui.Stack(step,body,Ui.Row(back,Ui.Button(welcomeStep==5?"Finish":"Continue",()=> {if(welcomeStep==3&&c.Models.ResolveSpeech(c.Settings.EffectiveSpeechModel)is null)throw new InvalidOperationException("Download a speech model to continue."); if(welcomeStep==5){c.Settings.Onboarded=true;c.SaveSettings();Hide();OnboardingCompleted?.Invoke();}else{c.SaveSettings();welcomeStep++;Navigate("Welcome");}},true)));
+    }
+    private static UIElement WelcomeHero()
+    {
+        var mascot=Ui.Logo(76);
+        mascot.Margin=new Thickness(0,0,0,8);
+        mascot.HorizontalAlignment=HorizontalAlignment.Left;
+        return Ui.Card(Ui.Stack(mascot,Ui.Text("Your voice. Your words.\nYour computer.",34),Ui.Text("A quieter way to write. Speak naturally in your favorite Windows apps, with everything processed on your own computer.",16,true)));
     }
     private UIElement WelcomeDownload()
     {

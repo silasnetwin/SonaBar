@@ -8,8 +8,8 @@ public sealed class SettingsDialog : ThemedWindow
 {
     private readonly AppController c;
     private string selectedLanguage;
-    private bool pushToTalk;
     private Hotkey hotkey;
+    private Hotkey pushToTalkHotkey;
     private ProcessingDevice device;
     private int cpuThreads;
     private int minHold;
@@ -30,8 +30,8 @@ public sealed class SettingsDialog : ThemedWindow
         ShowInTaskbar = false;
 
         selectedLanguage = c.Settings.Language;
-        pushToTalk = c.Settings.PushToTalk;
         hotkey = c.Settings.PlainHotkey;
+        pushToTalkHotkey = c.Settings.PushToTalkHotkey;
         device = c.Settings.ProcessingDevice;
         cpuThreads = c.Settings.CpuThreads;
         minHold = c.Settings.MinHoldMs;
@@ -59,9 +59,6 @@ public sealed class SettingsDialog : ThemedWindow
 
     private UIElement BuildContent()
     {
-        var mode = Ui.Choice(new[] { "Toggle", "Push to talk" }, pushToTalk ? "Push to talk" : "Toggle", value => pushToTalk = value == "Push to talk");
-        mode.Width = 200;
-
         var hotkeyBox = Ui.Input(hotkey.ToString());
         hotkeyBox.IsReadOnly = true;
         hotkeyBox.Width = 200;
@@ -80,6 +77,25 @@ public sealed class SettingsDialog : ThemedWindow
             if (current.HasFlag(ModifierKeys.Windows)) modifiers |= 8;
             hotkey = new Hotkey(modifiers, (uint)KeyInterop.VirtualKeyFromKey(key));
             hotkeyBox.Text = hotkey.ToString();
+        };
+        var pushToTalkBox = Ui.Input(pushToTalkHotkey.ToString());
+        pushToTalkBox.IsReadOnly = true;
+        pushToTalkBox.Width = 200;
+        pushToTalkBox.ToolTip = "Hold this shortcut while speaking; release to finish dictation";
+        AutomationProperties.SetName(pushToTalkBox, "Push-to-talk shortcut");
+        pushToTalkBox.PreviewKeyDown += (_, e) =>
+        {
+            e.Handled = true;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt or Key.LWin or Key.RWin) return;
+            uint modifiers = 0;
+            var current = Keyboard.Modifiers;
+            if (current.HasFlag(ModifierKeys.Control)) modifiers |= 2;
+            if (current.HasFlag(ModifierKeys.Shift)) modifiers |= 4;
+            if (current.HasFlag(ModifierKeys.Alt)) modifiers |= 1;
+            if (current.HasFlag(ModifierKeys.Windows)) modifiers |= 8;
+            pushToTalkHotkey = new Hotkey(modifiers, (uint)KeyInterop.VirtualKeyFromKey(key));
+            pushToTalkBox.Text = pushToTalkHotkey.ToString();
         };
 
         var holdOptions = new List<HoldOption> { new(0, "Off") };
@@ -155,8 +171,8 @@ public sealed class SettingsDialog : ThemedWindow
         content.Children.Add(title);
         content.Children.Add(Ui.Text("Changes apply to your next dictation. Everything stays on this PC.", 13, true));
         content.Children.Add(Ui.Card(Ui.Text("Dictation", 20),
-            Ui.SettingRow("Mode", "Push to talk discards accidental short presses.", mode),
-            Ui.SettingRow("Hotkey", "Press a shortcut, or Caps Lock. Select Push to talk for hold recording.", hotkeyBox),
+            Ui.SettingRow("Toggle shortcut", "Press once to start dictation; press again to finish.", hotkeyBox),
+            Ui.SettingRow("Push-to-talk shortcut", "Hold while speaking; release to finish.", pushToTalkBox),
             Ui.SettingRow("Minimum hold", "A shorter push-to-talk press is discarded.", hold)));
         content.Children.Add(Ui.Card(Ui.Text("Speech", 20),
             Ui.SettingRow("Model", "Installed models, plus the current choice.", model),
@@ -230,8 +246,8 @@ public sealed class SettingsDialog : ThemedWindow
         c.Settings.ProcessingDevice,
         c.Settings.CpuThreads,
         c.Settings.MinHoldMs,
-        c.Settings.PushToTalk,
         c.Settings.PlainHotkey,
+        c.Settings.PushToTalkHotkey,
         c.Settings.AutoQuality,
         c.Settings.UseCustomSpeechModel,
         c.Settings.SpeechModel);
@@ -242,8 +258,8 @@ public sealed class SettingsDialog : ThemedWindow
         c.Settings.ProcessingDevice = snapshot.Device;
         c.Settings.CpuThreads = snapshot.CpuThreads;
         c.Settings.MinHoldMs = snapshot.MinHoldMs;
-        c.Settings.PushToTalk = snapshot.PushToTalk;
         c.Settings.PlainHotkey = snapshot.Hotkey;
+        c.Settings.PushToTalkHotkey = snapshot.PushToTalkHotkey;
         c.Settings.AutoQuality = snapshot.AutoQuality;
         c.Settings.UseCustomSpeechModel = snapshot.UseCustomSpeechModel;
         c.Settings.SpeechModel = snapshot.SpeechModel;
@@ -257,8 +273,8 @@ public sealed class SettingsDialog : ThemedWindow
         c.Settings.ProcessingDevice = device;
         c.Settings.CpuThreads = cpuThreads;
         c.Settings.MinHoldMs = minHold;
-        c.Settings.PushToTalk = pushToTalk;
         c.Settings.PlainHotkey = hotkey;
+        c.Settings.PushToTalkHotkey = pushToTalkHotkey;
         if (selectedModel.Id is null)
         {
             c.Settings.AutoQuality = true;
@@ -283,8 +299,8 @@ public sealed class SettingsDialog : ThemedWindow
         ProcessingDevice Device,
         int CpuThreads,
         int MinHoldMs,
-        bool PushToTalk,
         Hotkey Hotkey,
+        Hotkey PushToTalkHotkey,
         bool AutoQuality,
         bool UseCustomSpeechModel,
         string SpeechModel);

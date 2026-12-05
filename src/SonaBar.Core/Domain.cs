@@ -119,6 +119,7 @@ public sealed class AppSettings
     public int MinHoldMs { get; set; }
     public string? MicrophoneId { get; set; }
     public Hotkey PlainHotkey { get; set; } = new(6, 32);
+    public Hotkey PushToTalkHotkey { get; set; } = new(3, 32);
     public Hotkey EditHotkey { get; set; } = new(6, 69);
     public bool PushToTalk { get; set; }
     public ClipboardMode Clipboard { get; set; } = ClipboardMode.Preserve;
@@ -172,7 +173,7 @@ public sealed class AppSettings
         if (Language is null||!Languages.All.ContainsKey(Language)) throw new InvalidDataException("Choose a supported language.");
         VocabularyImports??=[];
         VocabularyImports=VocabularyImports.Where(x=>x is not null&&x.AddedWords is not null&&x.HintWords is not null&&!string.IsNullOrWhiteSpace(x.Id)&&!string.IsNullOrWhiteSpace(x.PackId)).ToList();
-        if(PlainHotkey is null||EditHotkey is null||CustomWords is null||VocabularyCorrections is null||Snippets is null||Profiles is null)throw new InvalidDataException("Settings contain missing values.");
+        if(PlainHotkey is null||PushToTalkHotkey is null||EditHotkey is null||CustomWords is null||VocabularyCorrections is null||Snippets is null||Profiles is null)throw new InvalidDataException("Settings contain missing values.");
         if(!Enum.IsDefined(Clipboard)||!Enum.IsDefined(ProcessingDevice)||Theme is not ("System" or "Light" or "Dark"))throw new InvalidDataException("Invalid app preferences.");
         // Keep hand-edited files safe instead of rejecting them for a value the UI can clamp.
         CpuThreads = Math.Clamp(CpuThreads, 0, Math.Max(1, Environment.ProcessorCount));
@@ -188,8 +189,8 @@ public sealed class AppSettings
         if(!double.IsFinite(OverlayLeft)||!double.IsFinite(OverlayTop))throw new InvalidDataException("Invalid overlay position.");
         if(!Enum.IsDefined(Quality)||!Enum.IsDefined(OutputCasing))throw new InvalidDataException("Invalid transcription preferences.");
         if(HistoryRetentionDays is <0 or >3650)throw new InvalidDataException("Choose a history retention period between 0 and 3650 days.");
-        if (new[] { PlainHotkey, EditHotkey }.Distinct().Count() != 2) throw new InvalidDataException("Each action needs a different shortcut.");
-        if (new[] { PlainHotkey, EditHotkey }.Any(h => (h.Modifiers == 0 && h.Key != 20) || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
+        if (new[] { PlainHotkey, PushToTalkHotkey, EditHotkey }.Distinct().Count() != 3) throw new InvalidDataException("Each action needs a different shortcut.");
+        if (new[] { PlainHotkey, PushToTalkHotkey, EditHotkey }.Any(h => (h.Modifiers == 0 && h.Key != 20) || h.Key < 8 || h.Key > 254)) throw new InvalidDataException("Shortcuts need a modifier and a valid key.");
     }
 }
 public sealed record ApplicationProfile(string Executable, InsertionStrategy Strategy, bool PressEnter, string Instruction);

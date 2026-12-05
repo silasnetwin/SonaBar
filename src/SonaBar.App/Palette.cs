@@ -5,8 +5,8 @@ namespace SonaBar.App;
 
 /// <summary>
 /// The complete colour system of the application. Every surface, text and status colour is
-/// defined here once; the styles only refer to these keys. Dark anthracite surfaces with a
-/// restrained teal accent are the default, a light variant is available for bright rooms.
+/// defined here once; the styles only refer to these keys. The cyan and deep-blue brand colors
+/// are sampled from the SonaBar mascot and remain restrained across both themes.
 /// </summary>
 public sealed record Palette(
     string AppBackground,
@@ -45,7 +45,20 @@ public sealed record Palette(
     string OverlayAccent,
     string OverlayError)
 {
-    /// <summary>The dark theme. Neutral graphite with a single restrained teal accent.</summary>
+    // Product-facing tokens map to the detailed palette below so the brand remains coherent
+    // without introducing a second color source.
+    public string PrimaryColor => Accent;
+    public string SecondaryColor => IsDark ? "#168CC8" : "#087EB8";
+    public string AccentColor => AccentHover;
+    public string BackgroundColor => AppBackground;
+    public string SurfaceColor => Surface;
+    public string BorderColor => Border;
+    public string TextColor => TextPrimary;
+    public string MutedTextColor => Muted;
+    public string SuccessColor => Success;
+    public string ErrorColor => Error;
+
+    /// <summary>The dark theme. Deep blue-graphite surfaces with a calm cyan accent.</summary>
     public static Palette Dark { get; } = new(
         AppBackground: "#141416",
         WindowBackground: "#141416",
@@ -66,63 +79,61 @@ public sealed record Palette(
         TextSecondary: "#A1A1AA",
         Muted: "#A1A1AA",
         TextTertiary: "#85858D",
-        Accent: "#73B9B0",
-        AccentHover: "#8AC8C0",
-        AccentPressed: "#5C9F96",
-        AccentInk: "#141416",
-        AccentSoft: "#263437",
-        Action: "#73B9B0",
-        ActionHover: "#8AC8C0",
-        ActionInk: "#141416",
+        Accent: "#19C8D2",
+        AccentHover: "#49D9DF",
+        AccentPressed: "#10AAB8",
+        AccentInk: "#08212C",
+        AccentSoft: "#18343B",
+        Action: "#19C8D2",
+        ActionHover: "#49D9DF",
+        ActionInk: "#08212C",
         Success: "#46C48C",
         Danger: "#FF7B7B",
         Error: "#FF7B7B",
         Warning: "#E8B341",
         OverlaySurface: "#252528",
         OverlayInk: "#F4F4F5",
-        OverlayAccent: "#73B9B0",
+        OverlayAccent: "#19C8D2",
         OverlayError: "#FF7B7B");
 
     /// <summary>
-    /// The light theme follows a restrained, compact dictation-bar palette: warm neutral
-    /// window surfaces, white cards, a saturated blue for the record control and a clear
-    /// green for positive actions and checked boxes.
+    /// The light theme uses cool, near-white blue surfaces and the same mascot-derived cyan.
     /// </summary>
     public static Palette Light { get; } = new(
-        AppBackground: "#F1F0EB",
-        WindowBackground: "#F1F0EB",
-        Surface: "#FAFAF8",
-        SurfaceElevated: "#FAFAF8",
-        BackgroundElevated: "#FAFAF8",
-        Card: "#F0EFE9",
-        Sidebar: "#F1F0EB",
-        SurfaceHover: "#E5E5E5",
-        Hover: "#E5E5E5",
-        SurfacePressed: "#DCDCDC",
-        SurfaceSelected: "#FAFAF8",
-        Border: "#E5E3DB",
-        Line: "#E5E3DB",
-        BorderStrong: "#C6C6C6",
-        TextPrimary: "#202020",
-        Ink: "#202020",
-        TextSecondary: "#666666",
-        Muted: "#666666",
-        TextTertiary: "#8E8E93",
-        Accent: "#287B76",
-        AccentHover: "#338C85",
-        AccentPressed: "#20645F",
-        AccentInk: "#FAFAF8",
-        AccentSoft: "#E3EEEA",
-        Action: "#287B76",
-        ActionHover: "#338C85",
-        ActionInk: "#FAFAF8",
-        Success: "#287B76",
+        AppBackground: "#F2F8FB",
+        WindowBackground: "#F2F8FB",
+        Surface: "#FFFFFF",
+        SurfaceElevated: "#FFFFFF",
+        BackgroundElevated: "#FFFFFF",
+        Card: "#F7FBFD",
+        Sidebar: "#F2F8FB",
+        SurfaceHover: "#E7F2F7",
+        Hover: "#E7F2F7",
+        SurfacePressed: "#D8EAF2",
+        SurfaceSelected: "#E8F7F9",
+        Border: "#D8E6EC",
+        Line: "#D8E6EC",
+        BorderStrong: "#A9C1CD",
+        TextPrimary: "#142A38",
+        Ink: "#142A38",
+        TextSecondary: "#526B79",
+        Muted: "#526B79",
+        TextTertiary: "#718895",
+        Accent: "#087FAD",
+        AccentHover: "#0799BA",
+        AccentPressed: "#086A91",
+        AccentInk: "#FFFFFF",
+        AccentSoft: "#DFF4F7",
+        Action: "#087FAD",
+        ActionHover: "#0799BA",
+        ActionInk: "#FFFFFF",
+        Success: "#16845B",
         Danger: "#FF3B30",
         Error: "#FF3B30",
         Warning: "#FF9500",
         OverlaySurface: "#F7F7F7",
         OverlayInk: "#202020",
-        OverlayAccent: "#287B76",
+        OverlayAccent: "#087FAD",
         OverlayError: "#FF3B30");
 
     /// <summary>Every key with its value, so the application resources can be filled in one pass.</summary>
@@ -137,7 +148,10 @@ public sealed record Palette(
         ("Accent", Accent), ("AccentHover", AccentHover), ("AccentPressed", AccentPressed), ("AccentInk", AccentInk), ("AccentSoft", AccentSoft),
         ("Action", Action), ("ActionHover", ActionHover), ("ActionInk", ActionInk),
         ("Success", Success), ("Danger", Danger), ("Error", Error), ("Warning", Warning),
-        ("OverlaySurface", OverlaySurface), ("OverlayInk", OverlayInk), ("OverlayAccent", OverlayAccent), ("OverlayError", OverlayError)
+        ("OverlaySurface", OverlaySurface), ("OverlayInk", OverlayInk), ("OverlayAccent", OverlayAccent), ("OverlayError", OverlayError),
+        ("PrimaryColor", PrimaryColor), ("SecondaryColor", SecondaryColor), ("AccentColor", AccentColor),
+        ("BackgroundColor", BackgroundColor), ("SurfaceColor", SurfaceColor), ("BorderColor", BorderColor),
+        ("TextColor", TextColor), ("MutedTextColor", MutedTextColor), ("SuccessColor", SuccessColor), ("ErrorColor", ErrorColor)
     };
 
     /// <summary>True when the theme is the dark one, used for the native title bar.</summary>

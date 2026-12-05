@@ -251,6 +251,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
     }
     public void Initialize()
     {
+        try
+        {
+            if(Settings.MicrophoneId is { } microphoneId && Audio.Microphones().All(device=>device.Id!=microphoneId))
+            {
+                Settings.MicrophoneId=null;
+                SettingsStore.Save(Settings);
+            }
+        }
+        catch(Exception error){SafeLog.Write("MicrophoneSettings",error);}
         hotkeys.RecordingActive = () => Busy || starting;
         hotkeys.Triggered += (id, down) =>
         {
@@ -258,7 +267,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             if (id == 0) { Cancel(); return; }
             if (Paused && down) return;
             if (id == 3) { if (down) EditSelection(); return; }
-            if (Settings.PushToTalk)
+            if (id == 2)
             {
                 if (down && !Busy) { pushToTalkRelease = false; pushToTalkHeldMs = 0; ToggleDictation(); }
                 else if (!down && (Machine.State == OperationState.Recording || starting))
@@ -270,7 +279,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     ToggleDictation();
                 }
             }
-            else if (down) ToggleDictation();
+            else if (id == 1 && down) ToggleDictation();
         };
         hotkeys.Error += Notify;
         try { hotkeys.Register(Settings); } catch (Exception e) { Notify(e.Message); }
@@ -454,7 +463,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         {
             // A short accidental push-to-talk press is discarded. The recording starts
             // immediately, but only a deliberate hold is sent to the speech model.
-            if (IsTooShortPushToTalk(Settings.PushToTalk, pushToTalkRelease, Settings.MinHoldMs, pushToTalkHeldMs))
+            if (IsTooShortPushToTalk(true, pushToTalkRelease, Settings.MinHoldMs, pushToTalkHeldMs))
             {
                 pushToTalkRelease = false;
                 pushToTalkHeldMs = 0;
@@ -472,7 +481,15 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
             try { await speechWarmup; } catch(OperationCanceledException) when(token.IsCancellationRequested) { throw; }
             catch(Exception error) { SafeLog.Write("SpeechWarmup",error); }
             var result = await TranscribeAsync(recording, token,() => MarkTiming("T4"),() => MarkTiming("T5")); MarkTiming("T6"); token.ThrowIfCancellationRequested();
-            if (string.IsNullOrWhiteSpace(result.Text)) { if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_empty")); CompleteTimings(false); Notify("No speech was recognized. Check the microphone level and try again."); return; }
+            if (string.IsNullOrWhiteSpace(result.Text))
+            {
+                if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","transcript_empty"),("audio_received",audioReceived));
+                CompleteTimings(false);
+                Notify(audioReceived
+                    ? "Microphone audio reached SonaBar, but no words were recognized. Open Audio settings, speak into the selected microphone and check which input's level meter moves."
+                    : "No microphone signal reached SonaBar. Open Audio settings, select an input and check its level meter while speaking.");
+                return;
+            }
             LastOriginal=result.Text;
             checkOriginal=result.Text;
             insertion.ForgetReceipt();LastText=result.Text;
@@ -520,6 +537,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
         var candidates = AvailableSpeechModels();
         if(candidates.Count==0)throw new InvalidOperationException("No speech model is installed. Open Dictation to prepare SonaBar.");
         var failures = new List<string>();
+        TranscriptionResult? emptyResult=null;
         // Leading and trailing silence carries no words but costs recognition time and makes
         // models guess. Only the outer edges are removed, so a pause inside a sentence stays.
         var prepared = wave;
@@ -544,6 +562,14 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     var language=Speech is TranscriptionEngineRouter router?router.LanguageFor(modelPath,Settings.Language):Settings.Language;
                     using var priority=new InferencePriorityScope(Settings.QuietMode);
                     var result=await Speech.TranscribeAsync(prepared, modelPath, language, VocabularyPrompt.Build(Settings.CustomWords), Settings.KeepSpeechLoaded&&!Settings.QuietMode, token);
+                    if(string.IsNullOrWhiteSpace(result.Text))
+                    {
+                        emptyResult=result;
+                        failures.Add(model.Name+": no speech was recognized");
+                        if(Settings.DebugLogging)SafeLog.WriteDiagnostic("Dictation",("stage","model_empty"),("model",model.Id),("seconds",result.Duration.TotalSeconds));
+                        if(failures.Count>=2)break;
+                        continue;
+                    }
                     LastSpeechModel=model.Id;
                     LastRequestedSpeechLanguage=language;LastReportedSpeechLanguage=result.Language;
                     SafeLog.WriteDiagnostic("SpeechLanguage",("requested",language),("reported",result.Language),("model",model.Id));
@@ -557,6 +583,7 @@ public sealed partial class AppController : INotifyPropertyChanged, IDisposable
                     if (failures.Count >= 2) break;
                 }
             }
+            if(emptyResult is not null)return emptyResult;
             throw new InvalidOperationException("Speech recognition failed. " + string.Join("; ", failures));
         }
         finally

@@ -54,7 +54,8 @@ public sealed class InsertionVerificationTests
         Assert.True(TextInsertionService.PreferClipboardForTarget("chrome.exe", "textarea"));
         Assert.True(TextInsertionService.PreferClipboardForTarget("ChatGPT.exe", "ProseMirror"));
         Assert.True(TextInsertionService.PreferClipboardForTarget("DiscordCanary.exe", "markup__ editor__ slateTextArea"));
-        Assert.True(TextInsertionService.PreferClipboardForTarget("OpenCode.exe", ""));
+        Assert.False(TextInsertionService.PreferClipboardForTarget("OpenCode.exe", "relative z-10 block w-full whitespace-pre-wrap"));
+        Assert.True(TextInsertionService.PreferClipboardForTarget("OpenCode.exe", "contenteditable ProseMirror"));
         Assert.True(TextInsertionService.PreferClipboardForTarget("chrome.exe", "cm-editor"));
         Assert.False(TextInsertionService.PreferClipboardForTarget("notepad.exe", "Edit"));
     }
@@ -101,5 +102,55 @@ public sealed class InsertionVerificationTests
         var settings = new AppSettings();
         var profile = settings.ProfileFor("RobloxPlayerBeta.exe");
         Assert.Equal(InsertionStrategy.Compatibility, profile.Strategy);
+    }
+
+    [Fact]
+    public void UnconfirmedValuePatternChangeIsNotConfirmedAndMustNotRetryBlindly()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("different text", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.UnconfirmedChanged, disposition);
+        Assert.NotEqual(TextInsertionService.InsertionAttemptDisposition.Confirmed, disposition);
+    }
+
+    [Fact]
+    public void UnchangedAttemptAfterInsertIsNotConfirmed()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("before", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.Unchanged, disposition);
+    }
+
+    [Fact]
+    public void ConfirmedAttemptAfterInspectionIsConfirmed()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("before expected text", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.Confirmed, disposition);
+    }
+
+    [Fact]
+    public void UnknownStateAfterAttemptIsNotConfirmed()
+    {
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.UnconfirmedChanged, TextInsertionService.EvaluateInsertionAttempt(null, "expected", "before"));
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.UnconfirmedChanged, TextInsertionService.EvaluateInsertionAttempt("after", "expected", null));
+    }
+
+    [Fact]
+    public void SetValueExceptionWithUnconfirmedChangeMustNotFallbackBlindly()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("changed but not the inserted text", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.UnconfirmedChanged, disposition);
+    }
+
+    [Fact]
+    public void SetValueExceptionWithConfirmedInsertionIsAccepted()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("before expected text", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.Confirmed, disposition);
+    }
+
+    [Fact]
+    public void SetValueExceptionWithUnchangedStateIsNotBlindRetryOfUnclearState()
+    {
+        var disposition = TextInsertionService.EvaluateInsertionAttempt("before", "expected text", "before");
+        Assert.Equal(TextInsertionService.InsertionAttemptDisposition.Unchanged, disposition);
     }
 }

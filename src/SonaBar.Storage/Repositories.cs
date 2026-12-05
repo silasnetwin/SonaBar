@@ -53,6 +53,9 @@ public sealed class SettingsStore
             if(!document.RootElement.TryGetProperty("CpuThreads",out _))value.CpuThreads=0;
             if(!document.RootElement.TryGetProperty("MinHoldMs",out _))value.MinHoldMs=0;
             if(!document.RootElement.TryGetProperty("SchemaVersion",out version)||version.GetInt32()<5)value.SchemaVersion=5;
+            if(!document.RootElement.TryGetProperty("PushToTalkHotkey",out _))
+                value.PushToTalkHotkey=new[]{new Hotkey(3,32),new Hotkey(7,32),new Hotkey(3,65),new Hotkey(7,65)}.First(key=>key!=value.PlainHotkey&&key!=value.EditHotkey);
+            if(!document.RootElement.TryGetProperty("SchemaVersion",out version)||version.GetInt32()<6)value.SchemaVersion=6;
             value.Validate();return value;
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException or FormatException)

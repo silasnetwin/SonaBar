@@ -28,13 +28,32 @@ public sealed class AudioCaptureService : IAudioCaptureService, IMMNotificationC
         {
             if (mode is CaptureMode.Microphone or CaptureMode.Both)
             {
-                var device = microphoneId is null ? devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications) : devices.GetDevice(microphoneId);
+                var device = GetCaptureDevice(microphoneId);
                 using (device) Attach(new WasapiCapture(device), path + ".mic.wav");
             }
             if (mode is CaptureMode.System or CaptureMode.Both) Attach(new WasapiLoopbackCapture(), path + ".system.wav");
             foreach (var item in active) item.Capture.StartRecording();
         }
-        catch { DisposeActive(); throw new InvalidOperationException("No microphone found or the audio device is unavailable. Check Windows microphone privacy settings and choose an input device."); }
+        catch (Exception error) { DisposeActive(); throw new InvalidOperationException("No microphone found or the audio device is unavailable. Check Windows microphone privacy settings and choose an input device.", error); }
+    }
+    private MMDevice GetDefaultCaptureDevice()
+    {
+        try { return devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications); }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // Some Windows setups have a multimedia default but no communications default.
+            return devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Multimedia);
+        }
+    }
+    private MMDevice GetCaptureDevice(string? microphoneId)
+    {
+        if (string.IsNullOrWhiteSpace(microphoneId)) return GetDefaultCaptureDevice();
+        try { return devices.GetDevice(microphoneId); }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // A saved endpoint can disappear after a headset or USB microphone is removed.
+            return GetDefaultCaptureDevice();
+        }
     }
     private void Attach(WasapiCapture capture, string path)
     {

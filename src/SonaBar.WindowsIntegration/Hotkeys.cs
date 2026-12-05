@@ -15,7 +15,7 @@ public sealed class GlobalHotkeyService : IDisposable
     private readonly List<Snippet> typedSnippets = [];
     private readonly StringBuilder typedBuffer = new();
     private nint hook, mouseHook;
-    private int? held;
+    private readonly HashSet<int> held = [];
     private bool typedEnabled;
     private bool capsHeld;
     public Func<bool>? RecordingActive { get; set; }
@@ -45,7 +45,7 @@ public sealed class GlobalHotkeyService : IDisposable
         typedSnippets.Clear();
         if (settings.Snippets is { Count: > 0 }) typedSnippets.AddRange(settings.Snippets);
         typedBuffer.Clear(); typedForeground = 0; typedFocus = 0; typedSuppressKeyUp = 0; typedReplacing = false;
-        var next = new Dictionary<int, Hotkey> { [1] = settings.PlainHotkey, [3] = settings.EditHotkey };
+        var next = new Dictionary<int, Hotkey> { [1] = settings.PlainHotkey, [2] = settings.PushToTalkHotkey, [3] = settings.EditHotkey };
         if(next.All(pair=>bindings.TryGetValue(pair.Key,out var existing)&&existing==pair.Value))return;
         var old = bindings.ToDictionary();
         foreach (var id in bindings.Keys) Native.UnregisterHotKey(source.Handle, id);
@@ -54,20 +54,21 @@ public sealed class GlobalHotkeyService : IDisposable
         catch
         {
             foreach (var id in bindings.Keys) Native.UnregisterHotKey(source.Handle, id); bindings.Clear();
-            foreach (var (id, key) in old) { if (Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) bindings[id] = key; }
+            foreach (var (id, key) in old) { if ((key.Modifiers == 0 && key.Key == 20) || Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) bindings[id] = key; }
             if(old.TryGetValue(1,out var plain))settings.PlainHotkey=plain;
+            if(old.TryGetValue(2,out var pushToTalk))settings.PushToTalkHotkey=pushToTalk;
             if(old.TryGetValue(3,out var edit))settings.EditHotkey=edit;
             throw;
         }
     }
     private void Add(int id, Hotkey key)
     {
-        if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
+        if (!(key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) throw new InvalidOperationException($"This shortcut is already being used: {key}.");
         bindings[id] = key;
     }
     private nint WindowProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        if (msg == 0x0312) { held = (int)wParam; Triggered?.Invoke((int)wParam, true); handled = true; }
+        if (msg == 0x0312) { var id=(int)wParam;if(held.Add(id))Triggered?.Invoke(id, true); handled = true; }
         return 0;
     }
     private nint KeyboardProc(int code, nint wParam, nint lParam)
@@ -77,13 +78,14 @@ public sealed class GlobalHotkeyService : IDisposable
             var message = (int)wParam;
             var info = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
             var injected = (info.Flags & 0x10) != 0;
-            if (!injected && info.VkCode == 20 && bindings.TryGetValue(1, out var caps) && caps.Modifiers == 0 && caps.Key == 20)
+            if (!injected && info.VkCode == 20 && bindings.Any(pair => pair.Value.Modifiers == 0 && pair.Value.Key == 20))
             {
                 var down = message is 0x100 or 0x104;
+                var id=bindings.First(pair=>pair.Value.Modifiers==0&&pair.Value.Key==20).Key;
                 if (capsHeld != down)
                 {
                     capsHeld = down;
-                    source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(1, down));
+                    source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(id, down));
                 }
                 return 1;
             }
@@ -94,9 +96,10 @@ public sealed class GlobalHotkeyService : IDisposable
             }
             if (!injected && (message is 0x100 or 0x104) && HandleTypedKeyDown(info)) return 1;
             if (!injected && (message is 0x101 or 0x105)) HandleTypedKeyUp(info);
-            if ((message == 0x101 || message == 0x105) && held is int id && bindings.TryGetValue(id, out var key) && info.VkCode == key.Key)
+            if ((message == 0x101 || message == 0x105) && bindings.Any(pair => held.Contains(pair.Key) && pair.Value.Key == info.VkCode))
             {
-                held = null; source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(id, false));
+                var released=bindings.Where(pair=>held.Contains(pair.Key)&&pair.Value.Key==info.VkCode).Select(pair=>pair.Key).ToArray();
+                foreach(var id in released){held.Remove(id);source.Dispatcher.BeginInvoke(() => Triggered?.Invoke(id, false));}
             }
         }
         return Native.CallNextHookEx(hook, code, wParam, lParam);
@@ -280,8 +283,8 @@ public sealed class GlobalHotkeyService : IDisposable
     }
     private void Recover() => source.Dispatcher.BeginInvoke(() =>
     {
-        held = null; typedBuffer.Clear(); typedForeground = 0; typedFocus = 0; typedSuppressKeyUp = 0; typedReplacing = false;
-        foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!(id == 1 && key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
+        held.Clear(); typedBuffer.Clear(); typedForeground = 0; typedFocus = 0; typedSuppressKeyUp = 0; typedReplacing = false;
+            foreach (var (id, key) in bindings) { Native.UnregisterHotKey(source.Handle, id); if (!(key.Modifiers == 0 && key.Key == 20) && !Native.RegisterHotKey(source.Handle, id, key.Modifiers | 0x4000, key.Key)) Error?.Invoke($"Shortcut conflict after Windows resumed: {key}"); }
     });
     private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Recover(); }
     private void SessionChanged(object sender, SessionSwitchEventArgs e) { if (e.Reason == SessionSwitchReason.SessionUnlock) Recover(); }
